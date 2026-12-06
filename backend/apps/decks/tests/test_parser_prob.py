@@ -160,7 +160,7 @@ class CardRelationshipTests(SimpleTestCase):
         self.assertEqual(relation["source"]["name"], "Example Searcher")
         self.assertEqual(relation["target"]["name"], "Example Target")
         self.assertIn("searches", relation["relation_types"])
-        self.assertEqual(relation["confidence"], "explicit_name_and_action")
+        self.assertEqual(relation["confidence"], "explicit_name_within_action_span")
 
     def test_relationship_engine_does_not_invent_links_without_name_reference(self):
         from types import SimpleNamespace
@@ -305,6 +305,60 @@ class CardRelationshipTests(SimpleTestCase):
         ])
         self.assertEqual(result["relationships"][0]["relation_types"], [])
         self.assertEqual(result["relationships"][0]["confidence"], "explicit_name_reference")
+
+    def test_ua_hyper_stadium_recovers_ua_stadium_from_gy(self):
+        from types import SimpleNamespace
+        from apps.decks.services.intelligence import analyze_card_relationships
+
+        def make_card(card_id, name, description=""):
+            return SimpleNamespace(
+                ygopro_id=card_id, pk=card_id, name=name, description=description,
+                card_type="Spell Card", category="spell", attribute="", race="", level=None,
+                atk=None, def_value=None, archetype="", image_small_url="", is_extra_deck=False,
+            )
+
+        source = make_card(
+            6101, "U.A. Hyper Stadium",
+            'You can activate 1 of these effects; ● Add 1 "U.A." or "F.A." monster '
+            'from your Deck to your hand. ● Add 1 "U.A. Stadium" from your GY to your hand.',
+        )
+        stadium = make_card(6102, "U.A. Stadium")
+        result = analyze_card_relationships([
+            SimpleNamespace(card=source, section="main", quantity=1),
+            SimpleNamespace(card=stadium, section="main", quantity=1),
+        ])
+
+        self.assertEqual(result["relationship_count"], 1)
+        relation = result["relationships"][0]
+        self.assertEqual(relation["target"]["name"], "U.A. Stadium")
+        self.assertEqual(relation["relation_types"], ["recovers"])
+        self.assertEqual(relation["confidence"], "explicit_name_within_action_span")
+        self.assertIn("U.A. Stadium", relation["evidence"])
+        self.assertIn("from your GY", relation["evidence"])
+
+    def test_action_in_another_bullet_is_not_attached_to_reference(self):
+        from types import SimpleNamespace
+        from apps.decks.services.intelligence import analyze_card_relationships
+
+        def make_card(card_id, name, description=""):
+            return SimpleNamespace(
+                ygopro_id=card_id, pk=card_id, name=name, description=description,
+                card_type="Spell Card", category="spell", attribute="", race="", level=None,
+                atk=None, def_value=None, archetype="", image_small_url="", is_extra_deck=False,
+            )
+
+        source = make_card(
+            6201, "Alternative Effects",
+            '● Add 1 card from your Deck to your hand. '
+            '● You can Special Summon Target from your hand.',
+        )
+        target = make_card(6202, "Target")
+        result = analyze_card_relationships([
+            SimpleNamespace(card=source, section="main", quantity=1),
+            SimpleNamespace(card=target, section="main", quantity=1),
+        ])
+
+        self.assertEqual(result["relationships"][0]["relation_types"], ["summons"])
 
     def test_side_deck_cards_are_not_used_as_relationship_targets(self):
         from types import SimpleNamespace

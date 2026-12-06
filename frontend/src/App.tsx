@@ -1084,7 +1084,10 @@ function StrategyReportView({ report }: { report: StrategyReport }) {
               <article className="strategy-observation" key={`${relation.source.ygopro_id}-${relation.target.ygopro_id}-${index}`}>
                 <strong>{relation.source.name} → {relation.target.name}</strong>
                 <p>{relation.relation_types.length ? relation.relation_types.join(' · ') : 'Referencia directa sin acción identificada'}</p>
-                <small>{relation.evidence}</small>
+                <details className="strategy-evidence-details">
+                  <summary>Consultar evidencia del efecto</summary>
+                  <p>{relation.evidence}</p>
+                </details>
                 <small>{relation.validation}</small>
               </article>
             ))}

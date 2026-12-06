@@ -1019,11 +1019,16 @@ function StrategyReportView({ report }: { report: StrategyReport }) {
         </article>
       </section>
 
+      <StrategyObservationSection
+        title="Funciones detectadas en las cartas"
+        items={report.role_assessments}
+        empty="No se detectaron señales textuales suficientes para sugerir funciones."
+      />
+
       {report.mode === 'ai' && (
         <>
           <StrategyObservationSection title="Fortalezas observadas" items={report.strengths} empty="La IA no identificó fortalezas con evidencia suficiente." />
           <StrategyObservationSection title="Riesgos observados" items={report.risks} empty="La IA no identificó riesgos con evidencia suficiente." />
-          <StrategyObservationSection title="Roles hipotéticos" items={report.role_assessments} empty="No se asignaron roles por falta de evidencia suficiente." />
           <section className="panel strategy-section">
             <div className="strategy-section-heading"><span className="eyebrow">CANDIDATAS LOCALES: {report.candidate_pool_size}</span><h2>Recomendaciones hipotéticas</h2></div>
             {report.recommendations.length ? <div className="strategy-recommendations">{report.recommendations.map((recommendation, index) => (

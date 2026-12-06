@@ -132,7 +132,7 @@ def _effect_clause_for_reference(effect, match):
     # Card databases commonly encode alternate effects with bullets. Treat each
     # bullet as its own segment so an action in one option cannot leak into another.
     start = 0
-    for boundary in re.finditer(r"(?<=[.;])\s+|\s*[●•▪]\s*", text):
+    for boundary in re.finditer(r"(?<![A-Z])(?<=[.;])\s+|\s*[●•▪]\s*", text):
         end = boundary.start()
         if start <= match.start() < end:
             segment = text[start:end].strip()

@@ -443,3 +443,59 @@ class CardRelationshipTests(SimpleTestCase):
         self.assertEqual(result["candidate_line_count"], 0)
         self.assertEqual(result["lines"], [])
 
+
+
+    def test_combo_simulation_moves_cards_between_hand_deck_and_field(self):
+        from types import SimpleNamespace
+        from apps.decks.services.intelligence import simulate_combo_line
+
+        def make_card(card_id, name, description=""):
+            return SimpleNamespace(
+                ygopro_id=card_id, pk=card_id, name=name, description=description,
+                card_type="Effect Monster", category="monster", attribute="", race="", level=None,
+                atk=None, def_value=None, archetype="", image_small_url="", is_extra_deck=False,
+            )
+
+        starter = make_card(8001, "Starter", "You can add 1 Extender from your Deck to your hand.")
+        extender = make_card(8002, "Extender", "You can Special Summon Boss from your hand.")
+        boss = make_card(8003, "Boss")
+        lines = [
+            SimpleNamespace(card=starter, section="main", quantity=3),
+            SimpleNamespace(card=extender, section="main", quantity=2),
+            SimpleNamespace(card=boss, section="main", quantity=1),
+        ]
+
+        result = simulate_combo_line(lines, 0, [8001])
+
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual([step["status"] for step in result["steps"]], ["simulated", "simulated"])
+        self.assertEqual(result["final_state"]["field"][0]["card"]["name"], "Boss")
+        self.assertEqual(result["final_state"]["hand"][0]["card"]["name"], "Starter")
+        self.assertEqual(result["final_state"]["hand"][1]["card"]["name"], "Extender")
+
+    def test_combo_simulation_can_stop_at_a_hypothetical_interruption(self):
+        from types import SimpleNamespace
+        from apps.decks.services.intelligence import simulate_combo_line
+
+        def make_card(card_id, name, description=""):
+            return SimpleNamespace(
+                ygopro_id=card_id, pk=card_id, name=name, description=description,
+                card_type="Effect Monster", category="monster", attribute="", race="", level=None,
+                atk=None, def_value=None, archetype="", image_small_url="", is_extra_deck=False,
+            )
+
+        starter = make_card(8101, "Starter", "You can add 1 Extender from your Deck to your hand.")
+        extender = make_card(8102, "Extender", "You can Special Summon Boss from your hand.")
+        boss = make_card(8103, "Boss")
+        lines = [
+            SimpleNamespace(card=starter, section="main", quantity=3),
+            SimpleNamespace(card=extender, section="main", quantity=2),
+            SimpleNamespace(card=boss, section="main", quantity=1),
+        ]
+
+        result = simulate_combo_line(lines, 0, [8101], interrupt_at_step=2)
+
+        self.assertEqual(result["status"], "interrupted")
+        self.assertEqual(result["steps"][-1]["status"], "interrupted")
+        self.assertEqual(result["final_state"]["hand"][1]["card"]["name"], "Extender")
+        self.assertEqual(result["final_state"]["field"], [])

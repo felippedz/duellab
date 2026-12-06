@@ -83,3 +83,71 @@ def analyze_deck_roles(lines):
         "role_counts": dict(role_counts.most_common()),
         "classified_cards": len(classified_ids),
     }
+
+
+
+RELATION_PATTERNS = (
+    ("searches", re.compile(r"\\b(?:add|search)\\b", re.I)),
+    ("summons", re.compile(r"\\b(?:special summon|normal summon)\\b", re.I)),
+    ("sends_to_gy", re.compile(r"\\b(?:send|mill)\\b", re.I)),
+    ("recovers", re.compile(r"\\b(?:add|return)\\b", re.I)),
+    ("protects", re.compile(r"\\b(?:protect|cannot be destroyed|cannot be targeted|unaffected)\\b", re.I)),
+)
+
+
+def analyze_card_relationships(lines):
+    """Find explicit card-name references in effect text and label nearby action clues.
+
+    This is a conservative lexical graph: a reference is not proof that an interaction
+    is legal, useful, or available in every game state.
+    """
+    deck_cards = {}
+    quantities = {}
+    for line in lines:
+        if not line.card:
+            continue
+        card_id = line.card.ygopro_id
+        deck_cards[card_id] = line.card
+        quantities[card_id] = quantities.get(card_id, 0) + line.quantity
+
+    targets = sorted(deck_cards.values(), key=lambda card: len(card.name), reverse=True)
+    relationships = []
+    seen = set()
+    for source in targets:
+        effect = source.description or ""
+        if not effect:
+            continue
+        for target in targets:
+            if source.ygopro_id == target.ygopro_id:
+                continue
+            match = re.search(r"(?<![A-Za-z0-9])" + re.escape(target.name) + r"(?![A-Za-z0-9])", effect, re.I)
+            if not match:
+                continue
+            context = effect[max(0, match.start() - 100):min(len(effect), match.end() + 100)]
+            relation_types = [name for name, pattern in RELATION_PATTERNS if pattern.search(context)]
+            key = (source.ygopro_id, target.ygopro_id)
+            if key in seen:
+                continue
+            seen.add(key)
+            relationships.append({
+                "source": card_summary(source),
+                "target": card_summary(target),
+                "relation_types": relation_types,
+                "evidence": context.strip()[:300],
+                "confidence": "explicit_name_reference",
+                "validation": (
+                    "Referencia literal detectada en el texto oficial almacenado; "
+                    "no confirma por sí sola una línea de combo ni su legalidad."
+                ),
+            })
+
+    return {
+        "relationships": relationships[:100],
+        "relationship_count": len(relationships),
+        "method": "explicit_card_name_reference",
+        "limitations": [
+            "Solo detecta nombres de cartas del propio deck mencionados literalmente en los efectos.",
+            "No resuelve alias, referencias por categoría, arquetipo o tipo de carta.",
+            "No verifica costes, condiciones, timing, restricciones ni rulings.",
+        ],
+    }

@@ -230,6 +230,7 @@ def analyze_card_relationships(lines):
                 "relation_types": relation_types,
                 "zone_transfers": zone_transfers,
                 "evidence": clause[:900],
+                "reference_kind": "card_name",
                 "confidence": (
                     "explicit_name_within_action_span" if relation_types else "explicit_name_reference"
                 ),
@@ -243,10 +244,70 @@ def analyze_card_relationships(lines):
                 ),
             })
 
+    # Broader, lower-confidence links: an effect may refer to an archetype
+    # rather than naming a specific card. Keep these explicitly labeled so they
+    # cannot be confused with literal card-name references.
+    for source in targets:
+        effect = source.description or ""
+        if not effect:
+            continue
+        target_archetypes = sorted(
+            {target.archetype.strip() for target in targets
+             if target.ygopro_id != source.ygopro_id and getattr(target, "archetype", "")
+             and target.archetype.strip()},
+            key=len,
+            reverse=True,
+        )
+        for archetype in target_archetypes:
+            pattern = re.compile(
+                r"(?<![A-Za-z0-9])" + re.escape(archetype) + r"(?![A-Za-z0-9])",
+                re.I,
+            )
+            for match in pattern.finditer(effect):
+                clause, reference_start = _effect_clause_for_reference(effect, match)
+                action_matches = _relationship_action_matches(clause, reference_start)
+                if not action_matches:
+                    continue
+                relation_types = list(dict.fromkeys(name for name, _ in action_matches))
+                zone_transfers = _relationship_zone_transfers(clause, reference_start)
+                selector_text = clause[reference_start:reference_start + 100]
+                required_category = next(
+                    (category for category in ("monster", "spell", "trap")
+                     if re.search(r"\\b" + category + r"\\b", selector_text, re.I)),
+                    None,
+                )
+                for target in targets:
+                    if target.ygopro_id == source.ygopro_id:
+                        continue
+                    if (getattr(target, "archetype", "") or "").strip().casefold() != archetype.casefold():
+                        continue
+                    category = (getattr(target, "category", "") or "").casefold()
+                    card_type = (getattr(target, "card_type", "") or "").casefold()
+                    if required_category and required_category not in {category, card_type} and required_category not in card_type:
+                        continue
+                    key = (source.ygopro_id, target.ygopro_id)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    relationships.append({
+                        "source": card_summary(source),
+                        "target": card_summary(target),
+                        "relation_types": relation_types,
+                        "zone_transfers": zone_transfers,
+                        "evidence": clause[:900],
+                        "reference_kind": "archetype",
+                        "confidence": "archetype_action_reference",
+                        "validation": (
+                            f"El efecto menciona el arquetipo {archetype} dentro de una acción compatible. "
+                            "La asociación con esta carta se infiere por sus metadatos de arquetipo; "
+                            "no confirma que cumpla todos los filtros, condiciones o requisitos del efecto."
+                        ),
+                    })
+
     return {
         "relationships": relationships[:100],
         "relationship_count": len(relationships),
-        "method": "explicit_name_within_action_span",
+        "method": "card_name_and_archetype_action_references",
         "limitations": [
             "Detecta nombres literales del Main y Extra Deck y exige que el nombre quede dentro del fragmento textual de la acción.",
             "Separa alternativas indicadas con viñetas y segmentos delimitados por puntuación para evitar mezclar acciones distintas.",

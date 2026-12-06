@@ -941,7 +941,7 @@ function App() {
 
                   {loadingStrategy && <div className="panel strategy-loading"><span className="spinner" /> Construyendo el informe para v{activeDeck.version.number}…</div>}
                   {strategyResult?.deckId === activeDeck.id && strategyResult.report.version === activeDeck.version.number && (
-                    <StrategyReportView report={strategyResult.report} deck={activeDeck} />
+                    <StrategyReportView key={`${activeDeck.id}-${activeDeck.version.number}`} report={strategyResult.report} deck={activeDeck} />
                   )}
                 </>
               )}

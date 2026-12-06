@@ -14,7 +14,7 @@ from apps.cards.services.points import active_point_list, points_map, resolve_po
 
 from .models import Deck
 from .serializers import (DeckWriteSerializer, ProbabilitySerializer, StrategicAnalysisSerializer,
-                          TextImportSerializer, UrlImportSerializer)
+                          TextImportSerializer, UrlImportSerializer, ComboSimulationSerializer)
 from .services import ocr as ocr_service
 from .services import neuron as neuron_service
 from .services import probability as prob
@@ -22,6 +22,7 @@ from .services.parser import ParsedEntry, parse_decklist, parse_line
 from .services.review import build_review
 from .services.llm import StrategicProviderError
 from .services.strategic import generate_strategy_report
+from .services.intelligence import simulate_combo_line
 from .services.versioning import (create_version, diff_versions, export_text, latest_analysis, lines_for,
                                   restore_version, run_analysis)
 
@@ -300,6 +301,29 @@ class DeckViewSet(viewsets.ViewSet):
         except StrategicProviderError as exc:
             return Response({"detail": str(exc)}, status=exc.status_code)
         return Response(report, status=201)
+
+    @action(detail=True, methods=["post"], url_path="combo-simulation")
+    def combo_simulation(self, request, pk=None):
+        deck = self._deck(pk)
+        version = self._version(deck, request)
+        serializer = ComboSimulationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        lines = lines_for(version)
+        if any(not line.card for line in lines if line.section == "main"):
+            return Response(
+                {"detail": "El Main Deck tiene cartas sin reconocer; corrige la lista antes de simular."},
+                status=409,
+            )
+        data = serializer.validated_data
+        result = simulate_combo_line(
+            lines,
+            line_index=data["line_index"],
+            starting_hand_ids=data["starting_hand_ids"],
+            interrupt_at_step=data.get("interrupt_at_step"),
+        )
+        if result["status"] in {"invalid_line", "invalid_hand"}:
+            return Response({"detail": result["detail"]}, status=400)
+        return Response(result)
 
     @action(detail=True, methods=["post"])
     def probabilities(self, request, pk=None):

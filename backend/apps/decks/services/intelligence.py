@@ -87,11 +87,11 @@ def analyze_deck_roles(lines):
 
 
 RELATION_PATTERNS = (
-    ("searches", re.compile(r"\\b(?:add|search)\\b", re.I)),
-    ("summons", re.compile(r"\\b(?:special summon|normal summon)\\b", re.I)),
-    ("sends_to_gy", re.compile(r"\\b(?:send|mill)\\b", re.I)),
-    ("recovers", re.compile(r"\\b(?:add|return)\\b", re.I)),
-    ("protects", re.compile(r"\\b(?:protect|cannot be destroyed|cannot be targeted|unaffected)\\b", re.I)),
+    ("searches", re.compile(r"\b(?:add|search)\\b", re.I)),
+    ("summons", re.compile(r"\b(?:special summon|normal summon)\\b", re.I)),
+    ("sends_to_gy", re.compile(r"\b(?:send|mill)\\b", re.I)),
+    ("recovers", re.compile(r"\b(?:add|return)\\b", re.I)),
+    ("protects", re.compile(r"\b(?:protect|cannot be destroyed|cannot be targeted|unaffected)\\b", re.I)),
 )
 
 
@@ -102,13 +102,11 @@ def analyze_card_relationships(lines):
     is legal, useful, or available in every game state.
     """
     deck_cards = {}
-    quantities = {}
     for line in lines:
         if not line.card:
             continue
         card_id = line.card.ygopro_id
         deck_cards[card_id] = line.card
-        quantities[card_id] = quantities.get(card_id, 0) + line.quantity
 
     targets = sorted(deck_cards.values(), key=lambda card: len(card.name), reverse=True)
     relationships = []

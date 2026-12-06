@@ -197,7 +197,11 @@ class CardRelationshipTests(SimpleTestCase):
 
         searcher = make_card(
             3001, "Deck Searcher",
-            "Add 1 Recovery Target from your Deck to your hand.",
+            'Add 1 Recovery Target from your Deck to your hand.',
+        )
+        up_to_searcher = make_card(
+            3004, "Ancient Gear Dark Golem",
+            'You can add up to 2 cards ("Ancient Gear" cards and/or "Geartown") from your Deck to your hand, then discard 1 card.',
         )
         recoverer = make_card(
             3002, "Graveyard Recoverer",
@@ -206,6 +210,7 @@ class CardRelationshipTests(SimpleTestCase):
         target = make_card(3003, "Recovery Target")
         result = analyze_card_relationships([
             SimpleNamespace(card=searcher, section="main", quantity=1),
+            SimpleNamespace(card=up_to_searcher, section="main", quantity=1),
             SimpleNamespace(card=recoverer, section="main", quantity=1),
             SimpleNamespace(card=target, section="main", quantity=1),
         ])
@@ -213,6 +218,8 @@ class CardRelationshipTests(SimpleTestCase):
         by_source = {item["source"]["name"]: item["relation_types"] for item in result["relationships"]}
         self.assertIn("searches", by_source["Deck Searcher"])
         self.assertNotIn("recovers", by_source["Deck Searcher"])
+        self.assertIn("searches", by_source["Ancient Gear Dark Golem"])
+        self.assertNotIn("recovers", by_source["Ancient Gear Dark Golem"])
         self.assertIn("recovers", by_source["Graveyard Recoverer"])
         self.assertNotIn("searches", by_source["Graveyard Recoverer"])
 

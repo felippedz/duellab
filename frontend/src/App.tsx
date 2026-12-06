@@ -100,6 +100,7 @@ type CardRelationship = {
   target: Card
   relation_types: string[]
   zone_transfers?: string[]
+  reference_kind?: 'card_name' | 'archetype'
   evidence: string
   confidence: string
   validation: string
@@ -1160,6 +1161,7 @@ function StrategyReportView({ report, deck }: { report: StrategyReport; deck: De
               <article className="strategy-observation" key={`${relation.source.ygopro_id}-${relation.target.ygopro_id}-${index}`}>
                 <strong>{relation.source.name} → {relation.target.name}</strong>
                 <p>{relation.relation_types.length ? relation.relation_types.map((type) => relationLabels[type] || type).join(' · ') : 'Referencia directa sin acción confirmada'}{relation.zone_transfers?.length ? ` · ${relation.zone_transfers.map((transfer) => zoneTransferLabels[transfer] || transfer).join(' · ')}` : ''}</p>
+                {relation.reference_kind === 'archetype' && <small>Referencia inferida por arquetipo; confianza menor que una mención literal del nombre.</small>}
                 <details className="strategy-evidence-details">
                   <summary>Consultar evidencia del efecto</summary>
                   <p>{relation.evidence}</p>

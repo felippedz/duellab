@@ -103,8 +103,8 @@ def _local_report(version, playstyle, priority, analysis, lines, point_list):
         "priority": priority,
         "generated_at": timezone.now().isoformat(),
         "overview": (
-            "Informe descriptivo basado en las cartas reconocidas y sus datos locales. "
-            "No asigna roles estratégicos ni calcula una puntuación subjetiva."
+            "Análisis local basado en composición y señales textuales de los efectos. "
+            "Los roles son indicios preliminares, no conclusiones definitivas ni combos confirmados."
         ),
         "baseline": {
             "sizes": validation["sizes"],

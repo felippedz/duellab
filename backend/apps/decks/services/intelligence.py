@@ -94,7 +94,7 @@ RELATION_PATTERNS = (
         r"\badd\b.{0,300}\bfrom your deck to your hand\b", re.I
     )),
     ("recovers", re.compile(
-        r"\b(?:add|return)\b.{0,240}\bfrom your (?:gy|graveyard)\b", re.I
+        r"\b(?:add|return)\b.{0,240}\bfrom your (?:gy|graveyard) to (?:your )?hand\b", re.I
     )),
     ("summons", re.compile(
         r"\b(?:special summon|normal summon)\b.{0,240}", re.I
@@ -144,16 +144,42 @@ def _effect_clause_for_reference(effect, match):
     return segment, match.start() - start - leading
 
 
+def _relationship_action_matches(clause, reference_start):
+    """Return action matches whose textual span actually contains the card name."""
+    return [
+        (name, action_match)
+        for name, pattern in RELATION_PATTERNS
+        for action_match in pattern.finditer(clause)
+        if action_match.start() <= reference_start < action_match.end()
+    ]
+
+
 def _relationship_actions(clause, reference_start):
-    """Return only actions whose textual span actually contains the card name."""
-    actions = []
-    for name, pattern in RELATION_PATTERNS:
-        if any(
-            action_match.start() <= reference_start < action_match.end()
-            for action_match in pattern.finditer(clause)
-        ):
-            actions.append(name)
-    return actions
+    return list(dict.fromkeys(
+        name for name, _ in _relationship_action_matches(clause, reference_start)
+    ))
+
+
+def _relationship_zone_transfers(clause, reference_start):
+    """Describe only zone movements explicitly present in the matched action span."""
+    transfers = []
+    for action, action_match in _relationship_action_matches(clause, reference_start):
+        action_text = action_match.group(0)
+        if re.search(r"\\bfrom your deck to your hand\\b", action_text, re.I):
+            transfer = "deck_to_hand"
+        elif re.search(r"\\bfrom your (?:gy|graveyard) to (?:your )?hand\\b", action_text, re.I):
+            transfer = "gy_to_hand"
+        elif action == "summons" and re.search(r"\\bfrom your hand\\b", action_text, re.I):
+            transfer = "hand_to_field"
+        elif action == "summons" and re.search(r"\\bfrom your (?:gy|graveyard)\\b", action_text, re.I):
+            transfer = "gy_to_field"
+        elif action == "sends_to_gy":
+            transfer = "to_gy"
+        else:
+            continue
+        if transfer not in transfers:
+            transfers.append(transfer)
+    return transfers
 
 def analyze_card_relationships(lines):
     """Find explicit card-name references and classify actions in the same effect clause.
@@ -191,6 +217,7 @@ def analyze_card_relationships(lines):
             # window: long effect introductions otherwise hide the action verb.
             clause, reference_start = _effect_clause_for_reference(effect, match)
             relation_types = _relationship_actions(clause, reference_start)
+            zone_transfers = _relationship_zone_transfers(clause, reference_start)
             key = (source.ygopro_id, target.ygopro_id)
             if key in seen:
                 continue
@@ -199,6 +226,7 @@ def analyze_card_relationships(lines):
                 "source": card_summary(source),
                 "target": card_summary(target),
                 "relation_types": relation_types,
+                "zone_transfers": zone_transfers,
                 "evidence": clause[:900],
                 "confidence": (
                     "explicit_name_within_action_span" if relation_types else "explicit_name_reference"

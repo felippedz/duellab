@@ -273,7 +273,7 @@ def analyze_card_relationships(lines):
                 selector_text = clause[reference_start:reference_start + 100]
                 required_category = next(
                     (category for category in ("monster", "spell", "trap")
-                     if re.search(r"\\b" + category + r"\\b", selector_text, re.I)),
+                     if re.search(r"\b" + category + r"\b", selector_text, re.I)),
                     None,
                 )
                 for target in targets:
@@ -311,7 +311,7 @@ def analyze_card_relationships(lines):
         "limitations": [
             "Detecta nombres literales del Main y Extra Deck y exige que el nombre quede dentro del fragmento textual de la acción.",
             "Separa alternativas indicadas con viñetas y segmentos delimitados por puntuación para evitar mezclar acciones distintas.",
-            "La coincidencia textual no valida costes, condiciones, timing, restricciones, objetivos legales ni rulings; tampoco resuelve alias o referencias por categoría/arquetipo.",
+            "Las relaciones por arquetipo se infieren por metadatos y filtros textuales simples; no validan todos los requisitos del efecto, costes, condiciones, timing, objetivos legales ni rulings.",
         ],
     }
 

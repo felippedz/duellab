@@ -95,6 +95,15 @@ type StrategyRecommendation = {
   validation: string
 }
 
+type CardRelationship = {
+  source: Card
+  target: Card
+  relation_types: string[]
+  evidence: string
+  confidence: string
+  validation: string
+}
+
 type StrategyReport = {
   mode: 'local' | 'ai'
   version: number
@@ -117,6 +126,7 @@ type StrategyReport = {
   strengths: StrategyObservation[]
   risks: StrategyObservation[]
   role_assessments: StrategyObservation[]
+  card_relationships: { relationships: CardRelationship[]; relationship_count: number; method: string; limitations: string[] }
   recommendations: StrategyRecommendation[]
   candidate_pool_size: number
   limitations: string[]
@@ -1024,6 +1034,28 @@ function StrategyReportView({ report }: { report: StrategyReport }) {
         items={report.role_assessments}
         empty="No se detectaron señales textuales suficientes para sugerir funciones."
       />
+
+      <section className="panel strategy-section">
+        <div className="strategy-section-heading">
+          <span className="eyebrow">GRAFO LÉXICO · {report.card_relationships.relationship_count} RELACIONES</span>
+          <h2>Relaciones entre cartas</h2>
+        </div>
+        {report.card_relationships.relationships.length ? (
+          <div className="strategy-observations">
+            {report.card_relationships.relationships.map((relation, index) => (
+              <article className="strategy-observation" key={`${relation.source.ygopro_id}-${relation.target.ygopro_id}-${index}`}>
+                <strong>{relation.source.name} → {relation.target.name}</strong>
+                <p>{relation.relation_types.length ? relation.relation_types.join(' · ') : 'Referencia directa sin acción identificada'}</p>
+                <small>{relation.evidence}</small>
+                <small>{relation.validation}</small>
+              </article>
+            ))}
+          </div>
+        ) : <p className="strategy-empty">No se encontraron referencias literales entre cartas reconocidas del deck.</p>}
+        <ul className="strategy-limitations">
+          {report.card_relationships.limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}
+        </ul>
+      </section>
 
       {report.mode === 'ai' && (
         <>

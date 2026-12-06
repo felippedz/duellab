@@ -87,11 +87,23 @@ def analyze_deck_roles(lines):
 
 
 RELATION_PATTERNS = (
-    ("searches", re.compile(r"\b(?:add|search)\\b", re.I)),
-    ("summons", re.compile(r"\b(?:special summon|normal summon)\\b", re.I)),
-    ("sends_to_gy", re.compile(r"\b(?:send|mill)\\b", re.I)),
-    ("recovers", re.compile(r"\b(?:add|return)\\b", re.I)),
-    ("protects", re.compile(r"\b(?:protect|cannot be destroyed|cannot be targeted|unaffected)\\b", re.I)),
+    # Require the destination zone/action so generic words such as "add" do not
+    # turn unrelated text into a search or recovery relationship.
+    ("searches", re.compile(
+        r"\badd\s+(?:\d+|one|a)\b.{0,120}\bfrom your deck to your hand\b", re.I
+    )),
+    ("summons", re.compile(
+        r"\b(?:special summon|normal summon)\b.{0,120}\b(?:from|to)\b", re.I
+    )),
+    ("sends_to_gy", re.compile(
+        r"\bsend\b.{0,120}\bto the graveyard\b|\bsend\b.{0,120}\bto the gy\b", re.I
+    )),
+    ("recovers", re.compile(
+        r"\b(?:add|return)\b.{0,120}\bfrom your gy\b", re.I
+    )),
+    ("protects", re.compile(
+        r"\b(?:protect|cannot be destroyed|cannot be targeted|unaffected)\b", re.I
+    )),
 )
 
 
@@ -103,7 +115,8 @@ def analyze_card_relationships(lines):
     """
     deck_cards = {}
     for line in lines:
-        if not line.card:
+        # Side Deck cards are not part of the active build being evaluated.
+        if not line.card or line.section not in {"main", "extra"}:
             continue
         card_id = line.card.ygopro_id
         deck_cards[card_id] = line.card
@@ -144,7 +157,7 @@ def analyze_card_relationships(lines):
         "relationship_count": len(relationships),
         "method": "explicit_card_name_reference",
         "limitations": [
-            "Solo detecta nombres de cartas del propio deck mencionados literalmente en los efectos.",
+            "Solo detecta nombres de cartas del Main y Extra Deck mencionados literalmente en los efectos.",
             "No resuelve alias, referencias por categoría, arquetipo o tipo de carta.",
             "No verifica costes, condiciones, timing, restricciones ni rulings.",
         ],

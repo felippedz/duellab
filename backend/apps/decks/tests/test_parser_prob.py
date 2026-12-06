@@ -1,0 +1,95 @@
+from fractions import Fraction
+from itertools import combinations
+from math import comb
+
+from django.test import SimpleTestCase
+
+from apps.decks.services import probability as P
+from apps.decks.services.parser import parse_decklist
+
+
+class ParserTests(SimpleTestCase):
+    def test_sections_and_quantities(self):
+        text = """Main Deck (40)
+3x Ash Blossom & Joyous Spring
+Maxx "C" x2
+1 Pot of Greed
+Monsters:
+2 Effect Veiler
+Extra Deck:
+1x Accesscode Talker
+Side Deck
+3 Nibiru, the Primal Being
+"""
+        r = parse_decklist(text)
+        got = [(e.raw_name, e.quantity, e.section) for e in r.entries]
+        self.assertIn(("Ash Blossom & Joyous Spring", 3, "main"), got)
+        self.assertIn(('Maxx "C"', 2, "main"), got)
+        self.assertIn(("Effect Veiler", 2, "main"), got)
+        self.assertIn(("Accesscode Talker", 1, "extra"), got)
+        self.assertIn(("Nibiru, the Primal Being", 3, "side"), got)
+        self.assertTrue(r.explicit_sections)
+
+    def test_ydk(self):
+        r = parse_decklist("#created by x\n#main\n111111111\n111111111\n222222222\n#extra\n333333333\n!side\n444444444\n")
+        got = {(e.card_id, e.section): e.quantity for e in r.entries}
+        self.assertEqual(got, {(111111111, "main"): 2, (222222222, "main"): 1, (333333333, "extra"): 1, (444444444, "side"): 1})
+
+    def test_name_starting_with_digit_keeps_fallback(self):
+        e = parse_decklist("7 Completed").entries[0]
+        self.assertEqual((e.raw_name, e.quantity, e.fallback_name), ("Completed", 7, "7 Completed"))
+
+    def test_suffix_plain_quantities(self):
+        r = parse_decklist(
+            "Ancient Gear Box 1\n"
+            "Ancient Gear Dark Golem 3\n"
+            "Ancient Gear Hunting Hound 2"
+        )
+        self.assertEqual(
+            [(e.raw_name, e.quantity, e.fallback_name) for e in r.entries],
+            [
+                ("Ancient Gear Box", 1, "Ancient Gear Box 1"),
+                ("Ancient Gear Dark Golem", 3, "Ancient Gear Dark Golem 3"),
+                ("Ancient Gear Hunting Hound", 2, "Ancient Gear Hunting Hound 2"),
+            ],
+        )
+
+    def test_x_saber_not_eaten(self):
+        e = parse_decklist("3 X-Saber Airbellum").entries[0]
+        self.assertEqual((e.raw_name, e.quantity), ("X-Saber Airbellum", 3))
+
+    def test_duplicates_merge_and_setcode_stripped(self):
+        r = parse_decklist("2 Ash Blossom (LEDE-EN001)\n1 Ash Blossom")
+        self.assertEqual([(e.raw_name, e.quantity) for e in r.entries], [("Ash Blossom", 3)])
+
+
+class ProbabilityTests(SimpleTestCase):
+    def test_at_least_one_known_value(self):
+        exact = 1 - Fraction(comb(37, 5), comb(40, 5))
+        self.assertEqual(P.p_at_least(40, 3, 5, 1), exact)
+        self.assertAlmostEqual(float(exact), 0.33755, places=4)
+
+    def test_distribution_sums_to_one(self):
+        self.assertEqual(sum(P.distribution(60, 9, 5)), 1)
+
+    def test_requirements_match_brute_force_with_overlap(self):
+        # 12-card deck; A has 2 copies [starter], B 1 copy [starter, extender], C 2 copies [extender]
+        cards = [(2, frozenset({"starter"})), (1, frozenset({"starter", "extender"})), (2, frozenset({"extender"}))]
+        total, hand = 12, 4
+        deck = ["A"] * 2 + ["B"] + ["C"] * 2 + ["x"] * 7
+        tags = {"A": {"starter"}, "B": {"starter", "extender"}, "C": {"extender"}, "x": set()}
+        good = tot = 0
+        for idxs in combinations(range(total), hand):
+            tot += 1
+            s = sum("starter" in tags[deck[i]] for i in idxs)
+            e = sum("extender" in tags[deck[i]] for i in idxs)
+            good += s >= 1 and e >= 1
+        self.assertEqual(P.prob_requirements(total, cards, hand, {"starter": 1, "extender": 1}), Fraction(good, tot))
+
+    def test_single_tag_matches_hypergeometric(self):
+        self.assertEqual(P.prob_requirements(40, [(3, frozenset({"s"})), (2, frozenset({"s"}))], 5, {"s": 2}),
+                         P.p_at_least(40, 5, 5, 2))
+
+    def test_invalid_inputs(self):
+        with self.assertRaises(ValueError):
+            P.prob_requirements(40, [(3, frozenset({"s"}))], 50, {"s": 1})

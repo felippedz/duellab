@@ -241,6 +241,100 @@ def analyze_card_relationships(lines):
                 ),
             })
 
+
+def discover_combo_lines(lines, max_steps=4, max_lines=20):
+    """Build conservative multi-card paths from explicit in-deck action references.
+
+    A path is only a textual candidate: this does not simulate costs, once-per-turn
+    clauses, summon restrictions, timing, available zones, or game state.
+    """
+    active_lines = [
+        line for line in lines
+        if line.card and line.section in {"main", "extra"}
+    ]
+    cards = {line.card.ygopro_id: line.card for line in active_lines}
+    quantities = {
+        line.card.ygopro_id: line.quantity
+        for line in active_lines if line.section == "main"
+    }
+    relationships = analyze_card_relationships(lines)["relationships"]
+    useful_actions = {"searches", "summons", "recovers", "returns"}
+    edges = {}
+    for relation in relationships:
+        source_id = relation["source"]["ygopro_id"]
+        target_id = relation["target"]["ygopro_id"]
+        actions = [action for action in relation["relation_types"] if action in useful_actions]
+        if actions and source_id in cards and target_id in cards:
+            edges.setdefault(source_id, []).append({
+                "source": relation["source"],
+                "target": relation["target"],
+                "actions": actions,
+                "zone_transfers": relation.get("zone_transfers", []),
+                "evidence": relation["evidence"],
+            })
+
+    starters = [
+        card_id for card_id, card in cards.items()
+        if card_id in quantities and "starter" in _signals(card.description)
+    ]
+    discovered = []
+    seen_paths = set()
+
+    def walk(current_id, visited, steps):
+        if len(discovered) >= max_lines or len(steps) >= max_steps:
+            return
+        for edge in edges.get(current_id, []):
+            target_id = edge["target"]["ygopro_id"]
+            if target_id in visited:
+                continue
+            next_steps = steps + [{
+                "from": edge["source"],
+                "to": edge["target"],
+                "actions": edge["actions"],
+                "zone_transfers": edge["zone_transfers"],
+                "evidence": edge["evidence"],
+            }]
+            next_visited = visited | {target_id}
+            if len(next_steps) >= 2:
+                path_key = tuple([next_steps[0]["from"]["ygopro_id"]] + [
+                    step["to"]["ygopro_id"] for step in next_steps
+                ])
+                if path_key not in seen_paths:
+                    seen_paths.add(path_key)
+                    discovered.append({
+                        "start_card": next_steps[0]["from"],
+                        "end_card": next_steps[-1]["to"],
+                        "cards": [next_steps[0]["from"]] + [step["to"] for step in next_steps],
+                        "steps": next_steps,
+                        "step_count": len(next_steps),
+                        "confidence": "textual_candidate",
+                        "validation": (
+                            "Línea candidata construida con referencias explícitas entre cartas. "
+                            "No confirma que pueda ejecutarse: faltan costes, condiciones, restricciones, "
+                            "timing, disponibilidad de zonas y validación de rulings."
+                        ),
+                    })
+            walk(target_id, next_visited, next_steps)
+            if len(discovered) >= max_lines:
+                return
+
+    for starter_id in starters:
+        walk(starter_id, {starter_id}, [])
+
+    return {
+        "lines": discovered,
+        "candidate_line_count": len(discovered),
+        "starter_count": len(starters),
+        "max_steps": max_steps,
+        "method": "starter_seeded_explicit_relationship_paths",
+        "limitations": [
+            "Solo se generan líneas de dos o más acciones enlazadas mediante nombres literales de cartas del Main o Extra Deck.",
+            "Las líneas son candidatas textuales, no combos confirmados ni simulaciones de reglas.",
+            "No se modelan costes, condiciones, OPT/HOPT, restricciones de invocación, timing, objetivos legales ni estado del campo.",
+            "Las cartas del Side Deck no participan en las líneas.",
+        ],
+    }
+
     return {
         "relationships": relationships[:100],
         "relationship_count": len(relationships),

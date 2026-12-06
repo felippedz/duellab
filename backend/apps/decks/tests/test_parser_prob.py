@@ -225,6 +225,87 @@ class CardRelationshipTests(SimpleTestCase):
         self.assertIn("recovers", by_source["Graveyard Recoverer"])
         self.assertNotIn("searches", by_source["Graveyard Recoverer"])
 
+    def test_relationship_actions_are_detected_in_long_effect_clauses(self):
+        from types import SimpleNamespace
+        from apps.decks.services.intelligence import analyze_card_relationships
+
+        def make_card(card_id, name, description=""):
+            return SimpleNamespace(
+                ygopro_id=card_id, pk=card_id, name=name, description=description,
+                card_type="Effect Monster", category="monster", attribute="", race="", level=None,
+                atk=None, def_value=None, archetype="", image_small_url="", is_extra_deck=False,
+            )
+
+        source = make_card(
+            5001, "Ancient Gear Dark Golem",
+            'If this card is Normal or Special Summoned: You can add up to 2 cards '
+            '("Ancient Gear" cards and/or "Geartown") from your Deck to your hand, '
+            'then discard 1 card.',
+        )
+        target = make_card(5002, "Geartown")
+        result = analyze_card_relationships([
+            SimpleNamespace(card=source, section="main", quantity=1),
+            SimpleNamespace(card=target, section="main", quantity=1),
+        ])
+
+        relation = result["relationships"][0]
+        self.assertEqual(relation["source"]["name"], "Ancient Gear Dark Golem")
+        self.assertEqual(relation["target"]["name"], "Geartown")
+        self.assertIn("searches", relation["relation_types"])
+        self.assertEqual(relation["confidence"], "explicit_name_and_action")
+
+    def test_relationship_engine_recognizes_distinct_action_types(self):
+        from types import SimpleNamespace
+        from apps.decks.services.intelligence import analyze_card_relationships
+
+        def make_card(card_id, name, description=""):
+            return SimpleNamespace(
+                ygopro_id=card_id, pk=card_id, name=name, description=description,
+                card_type="Effect Monster", category="monster", attribute="", race="", level=None,
+                atk=None, def_value=None, archetype="", image_small_url="", is_extra_deck=False,
+            )
+
+        cases = [
+            ("Summoner", "You can Special Summon Target from your hand.", "summons"),
+            ("Destroyer", "You can destroy Target.", "destroys"),
+            ("Banisher", "Banish Target.", "banishes"),
+            ("Negator", "Negate Target's effects.", "negates"),
+            ("Sender", "Send Target to the GY.", "sends_to_gy"),
+            ("Recycler", "Add Target from your GY to your hand.", "recovers"),
+        ]
+        for index, (source_name, effect, expected) in enumerate(cases, start=5100):
+            source = make_card(index, source_name, effect)
+            target = make_card(index + 100, "Target")
+            result = analyze_card_relationships([
+                SimpleNamespace(card=source, section="main", quantity=1),
+                SimpleNamespace(card=target, section="main", quantity=1),
+            ])
+            self.assertEqual(result["relationship_count"], 1, source_name)
+            self.assertIn(expected, result["relationships"][0]["relation_types"], source_name)
+
+    def test_action_in_separate_sentence_is_not_attached_to_card_reference(self):
+        from types import SimpleNamespace
+        from apps.decks.services.intelligence import analyze_card_relationships
+
+        def make_card(card_id, name, description=""):
+            return SimpleNamespace(
+                ygopro_id=card_id, pk=card_id, name=name, description=description,
+                card_type="Effect Monster", category="monster", attribute="", race="", level=None,
+                atk=None, def_value=None, archetype="", image_small_url="", is_extra_deck=False,
+            )
+
+        source = make_card(
+            5201, "Example Card",
+            "This card mentions Target. You can Special Summon a monster from your Deck.",
+        )
+        target = make_card(5202, "Target")
+        result = analyze_card_relationships([
+            SimpleNamespace(card=source, section="main", quantity=1),
+            SimpleNamespace(card=target, section="main", quantity=1),
+        ])
+        self.assertEqual(result["relationships"][0]["relation_types"], [])
+        self.assertEqual(result["relationships"][0]["confidence"], "explicit_name_reference")
+
     def test_side_deck_cards_are_not_used_as_relationship_targets(self):
         from types import SimpleNamespace
         from apps.decks.services.intelligence import analyze_card_relationships

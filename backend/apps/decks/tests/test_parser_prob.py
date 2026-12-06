@@ -465,7 +465,7 @@ class CardRelationshipTests(SimpleTestCase):
             SimpleNamespace(card=boss, section="main", quantity=1),
         ]
 
-        result = simulate_combo_line(lines, 0, [8001])
+        result = simulate_combo_line(lines, 0, [8001, 8003])
 
         self.assertEqual(result["status"], "completed")
         self.assertEqual([step["status"] for step in result["steps"]], ["simulated", "simulated"])

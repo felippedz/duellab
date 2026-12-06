@@ -165,13 +165,13 @@ def _relationship_zone_transfers(clause, reference_start):
     transfers = []
     for action, action_match in _relationship_action_matches(clause, reference_start):
         action_text = action_match.group(0)
-        if re.search(r"\\bfrom your deck to your hand\\b", action_text, re.I):
+        if re.search(r"\bfrom your deck to your hand\\b", action_text, re.I):
             transfer = "deck_to_hand"
-        elif re.search(r"\\bfrom your (?:gy|graveyard) to (?:your )?hand\\b", action_text, re.I):
+        elif re.search(r"\bfrom your (?:gy|graveyard) to (?:your )?hand\\b", action_text, re.I):
             transfer = "gy_to_hand"
-        elif action == "summons" and re.search(r"\\bfrom your hand\\b", action_text, re.I):
+        elif action == "summons" and re.search(r"\bfrom your hand\\b", action_text, re.I):
             transfer = "hand_to_field"
-        elif action == "summons" and re.search(r"\\bfrom your (?:gy|graveyard)\\b", action_text, re.I):
+        elif action == "summons" and re.search(r"\bfrom your (?:gy|graveyard)\\b", action_text, re.I):
             transfer = "gy_to_field"
         elif action == "sends_to_gy":
             transfer = "to_gy"

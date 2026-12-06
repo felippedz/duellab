@@ -131,12 +131,17 @@ def _effect_clause_for_reference(effect, match):
     text = effect or ""
     # Card databases commonly encode alternate effects with bullets. Treat each
     # bullet as its own segment so an action in one option cannot leak into another.
-    segments = re.split(r"(?<=[.;])\s+|\s*[●•▪]\s*", text)
-    for segment in segments:
-        offset = text.find(segment)
-        if offset <= match.start() < offset + len(segment):
-            return segment.strip(), match.start() - offset
-    return text, match.start()
+    start = 0
+    for boundary in re.finditer(r"(?<=[.;])\s+|\s*[●•▪]\s*", text):
+        end = boundary.start()
+        if start <= match.start() < end:
+            segment = text[start:end].strip()
+            leading = len(text[start:end]) - len(text[start:end].lstrip())
+            return segment, match.start() - start - leading
+        start = boundary.end()
+    segment = text[start:].strip()
+    leading = len(text[start:]) - len(text[start:].lstrip())
+    return segment, match.start() - start - leading
 
 
 def _relationship_actions(clause, reference_start):

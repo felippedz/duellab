@@ -205,14 +205,27 @@ type Tab = 'overview' | 'decks' | 'builder' | 'cards' | 'editor' | 'strategy'
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  let response: Response
   const controller = new AbortController()
   const timeoutId = window.setTimeout(() => controller.abort(), 45000)
   try {
-    response = await fetch(`${API_BASE}${path}`, {
+    // Keep the timeout active until the response body has been fully read.
+    // Previously it was cleared after fetch() returned headers, which could
+    // leave the UI waiting indefinitely while response.text() was pending.
+    const response = await fetch(`${API_BASE}${path}`, {
       ...init,
-      signal: init?.signal ?? controller.signal,
+      signal: controller.signal,
     })
+    const responseText = await response.text()
+    let payload: unknown
+    try {
+      payload = responseText ? JSON.parse(responseText) : null
+    } catch {
+      payload = responseText
+    }
+    if (!response.ok) {
+      throw new Error(apiError(payload, response.statusText || 'Request failed'))
+    }
+    return payload as T
   } catch (error) {
     if (error instanceof TypeError) {
       throw new Error('No se pudo conectar con Django. Inicia el backend en el puerto 8000 y vuelve a intentarlo.')
@@ -224,17 +237,6 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   } finally {
     window.clearTimeout(timeoutId)
   }
-  const text = await response.text()
-  let payload: unknown
-  try {
-    payload = text ? JSON.parse(text) : null
-  } catch {
-    payload = text
-  }
-  if (!response.ok) {
-    throw new Error(apiError(payload, response.statusText || 'Request failed'))
-  }
-  return payload as T
 }
 
 function apiError(payload: unknown, fallback: string): string {

@@ -332,6 +332,7 @@ class CardRelationshipTests(SimpleTestCase):
         relation = result["relationships"][0]
         self.assertEqual(relation["target"]["name"], "U.A. Stadium")
         self.assertEqual(relation["relation_types"], ["recovers"])
+        self.assertEqual(relation["zone_transfers"], ["gy_to_hand"])
         self.assertEqual(relation["confidence"], "explicit_name_within_action_span")
         self.assertIn("U.A. Stadium", relation["evidence"])
         self.assertIn("from your GY", relation["evidence"])

@@ -90,7 +90,7 @@ RELATION_PATTERNS = (
     # Require the destination zone/action so generic words such as "add" do not
     # turn unrelated text into a search or recovery relationship.
     ("searches", re.compile(
-        r"\badd\s+(?:\d+|one|a)\b.{0,120}\bfrom your deck to your hand\b", re.I
+        r"\badd\s+(?:up to\s+)?(?:\d+|one|a)\b.{0,220}\bfrom your deck to your hand\b", re.I
     )),
     ("summons", re.compile(
         r"\b(?:special summon|normal summon)\b.{0,120}\b(?:from|to)\b", re.I
@@ -99,7 +99,7 @@ RELATION_PATTERNS = (
         r"\bsend\b.{0,120}\bto the graveyard\b|\bsend\b.{0,120}\bto the gy\b", re.I
     )),
     ("recovers", re.compile(
-        r"\b(?:add|return)\b.{0,120}\bfrom your gy\b", re.I
+        r"\b(?:add|return)\b.{0,220}\bfrom your gy\b", re.I
     )),
     ("protects", re.compile(
         r"\b(?:protect|cannot be destroyed|cannot be targeted|unaffected)\b", re.I

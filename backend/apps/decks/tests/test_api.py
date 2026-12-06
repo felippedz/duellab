@@ -325,6 +325,7 @@ class PointsImportTests(BaseCase):
         md = "| Card Name | Points |\n|---|---|\n| \"A Case for K9\" | 20 |\n| Abyss Dweller | 100 |"
         self.assertEqual(pts.parse_points_text(md), [('"A Case for K9"', 20), ("Abyss Dweller", 100)])
         self.assertEqual(pts.parse_points_text("name,points\nPot of Greed,100"), [("Pot of Greed", 100)])
+        self.assertEqual(pts.parse_points_text("Zoodiac Ratpier\\t50"), [("Zoodiac Ratpier", 50)])
         self.assertEqual(pts.parse_points_text('{"Pot of Greed": 5}'), [("Pot of Greed", 5)])
         self.assertEqual(pts.parse_points_text('[{"name":"Card with zero points","points":0}]'),
                          [("Card with zero points", 0)])

@@ -499,3 +499,29 @@ class CardRelationshipTests(SimpleTestCase):
         self.assertEqual(result["steps"][-1]["status"], "interrupted")
         self.assertEqual(result["final_state"]["hand"][1]["card"]["name"], "Extender")
         self.assertEqual(result["final_state"]["field"], [])
+
+
+    def test_combo_simulation_rejects_hand_with_more_copies_than_deck(self):
+        from types import SimpleNamespace
+        from apps.decks.services.intelligence import simulate_combo_line
+
+        def make_card(card_id, name, description=""):
+            return SimpleNamespace(
+                ygopro_id=card_id, pk=card_id, name=name, description=description,
+                card_type="Effect Monster", category="monster", attribute="", race="", level=None,
+                atk=None, def_value=None, archetype="", image_small_url="", is_extra_deck=False,
+            )
+
+        starter = make_card(8201, "Starter", "You can add 1 Extender from your Deck to your hand.")
+        extender = make_card(8202, "Extender", "You can Special Summon Boss from your hand.")
+        boss = make_card(8203, "Boss")
+        lines = [
+            SimpleNamespace(card=starter, section="main", quantity=1),
+            SimpleNamespace(card=extender, section="main", quantity=1),
+            SimpleNamespace(card=boss, section="main", quantity=1),
+        ]
+
+        result = simulate_combo_line(lines, 0, [8201, 8201])
+
+        self.assertEqual(result["status"], "invalid_hand")
+        self.assertIn("más copias", result["detail"])

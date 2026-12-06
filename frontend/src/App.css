@@ -2352,3 +2352,28 @@
     grid-column: 1 / -1;
   }
 }
+
+
+.strategy-evidence-details {
+  margin-top: 8px;
+  color: #65705f;
+  font-size: 9px;
+  line-height: 1.6;
+}
+
+.strategy-evidence-details summary {
+  width: fit-content;
+  color: #6e8250;
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.strategy-evidence-details p {
+  margin: 7px 0 0;
+  padding: 9px 10px;
+  color: #626d69;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #f4f6f1;
+  border-radius: 5px;
+}

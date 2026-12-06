@@ -132,6 +132,32 @@ type StrategyReport = {
   limitations: string[]
 }
 
+function normalizeStrategyReport(report: StrategyReport): StrategyReport {
+  // Reports saved by older app versions may not contain newer analysis fields.
+  const legacy = report as StrategyReport & {
+    card_relationships?: Partial<StrategyReport['card_relationships']>
+  }
+  return {
+    ...report,
+    findings: Array.isArray(report.findings) ? report.findings : [],
+    strengths: Array.isArray(report.strengths) ? report.strengths : [],
+    risks: Array.isArray(report.risks) ? report.risks : [],
+    role_assessments: Array.isArray(report.role_assessments) ? report.role_assessments : [],
+    recommendations: Array.isArray(report.recommendations) ? report.recommendations : [],
+    limitations: Array.isArray(report.limitations) ? report.limitations : [],
+    card_relationships: {
+      relationships: Array.isArray(legacy.card_relationships?.relationships)
+        ? legacy.card_relationships.relationships
+        : [],
+      relationship_count: legacy.card_relationships?.relationship_count ?? 0,
+      method: legacy.card_relationships?.method ?? 'legacy_report',
+      limitations: Array.isArray(legacy.card_relationships?.limitations)
+        ? legacy.card_relationships.limitations
+        : ['Este informe fue generado por una versión anterior y no incluye el análisis de relaciones entre cartas. Genera un nuevo informe para actualizarlo.'],
+    },
+  }
+}
+
 type DeckListItem = {
   id: number
   name: string
@@ -320,7 +346,7 @@ function App() {
     const version = activeDeck.version.number
     void api<StrategyReport | null>(`/decks/${deckId}/strategy/?version=${version}`)
       .then((report) => {
-        if (current && report) setStrategyResult({ deckId, report })
+        if (current && report) setStrategyResult({ deckId, report: normalizeStrategyReport(report) })
       })
       .catch((error: Error) => {
         if (current) setNotice({ kind: 'error', message: `No se pudo cargar el informe guardado: ${error.message}` })
@@ -661,7 +687,7 @@ function App() {
           priority: strategyPriority,
         }),
       })
-      setStrategyResult({ deckId: activeDeck.id, report })
+      setStrategyResult({ deckId: activeDeck.id, report: normalizeStrategyReport(report) })
       setNotice({ kind: 'success', message: strategyUseAi ? 'Informe estratégico asistido por IA generado.' : 'Informe local generado.' })
     } catch (error) {
       setNotice({ kind: 'error', message: error instanceof Error ? error.message : 'No se pudo generar el informe estratégico.' })

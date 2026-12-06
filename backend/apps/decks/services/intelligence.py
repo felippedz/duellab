@@ -87,58 +87,68 @@ def analyze_deck_roles(lines):
 
 
 RELATION_PATTERNS = (
-    # Classify the action in the same effect clause as the referenced card.
-    # Keep source/destination zones in the pattern where they disambiguate intent.
+    # The matched action span must contain the literal card reference.
+    # This prevents an action elsewhere in the same effect text from being
+    # incorrectly attached to every card name mentioned nearby.
     ("searches", re.compile(
         r"\badd\b.{0,300}\bfrom your deck to your hand\b", re.I
     )),
     ("recovers", re.compile(
-        r"\b(?:add|return)\b.{0,240}\bfrom your gy\b|\b(?:add|return)\b.{0,240}\bfrom your graveyard\b", re.I
+        r"\b(?:add|return)\b.{0,240}\bfrom your (?:gy|graveyard)\b", re.I
     )),
     ("summons", re.compile(
-        r"\b(?:special summon|normal summon)\b", re.I
+        r"\b(?:special summon|normal summon)\b.{0,240}", re.I
     )),
     ("sends_to_gy", re.compile(
-        r"\bsend\b.{0,180}\bto the graveyard\b|\bsend\b.{0,180}\bto the gy\b", re.I
+        r"\bsend\b.{0,240}\bto (?:the )?(?:graveyard|gy)\b", re.I
     )),
     ("destroys", re.compile(
-        r"\bdestroy\b", re.I
+        r"\bdestroy\b.{0,180}", re.I
     )),
     ("banishes", re.compile(
-        r"\bbanish\b", re.I
+        r"\bbanish\b.{0,180}", re.I
     )),
     ("negates", re.compile(
-        r"\bnegate\b", re.I
+        r"\bnegate\b.{0,180}", re.I
     )),
     ("draws", re.compile(
         r"\bdraw\s+(?:\d+|one|two|three)\s+cards?\b", re.I
     )),
     ("returns", re.compile(
-        r"\breturn\b.{0,180}\bto (?:the hand|your hand|the deck|your deck)\b", re.I
+        r"\breturn\b.{0,240}\bto (?:the hand|your hand|the deck|your deck)\b", re.I
     )),
     ("equips", re.compile(
-        r"\bequip\b", re.I
+        r"\bequip\b.{0,180}", re.I
     )),
     ("protects", re.compile(
-        r"\b(?:protect|cannot be destroyed|cannot be targeted|unaffected|would be destroyed)\b", re.I
+        r"\b(?:protect|cannot be destroyed|cannot be targeted|unaffected|would be destroyed)\b.{0,180}", re.I
     )),
 )
 
 
 def _effect_clause_for_reference(effect, match):
-    """Return the punctuation-delimited effect clause containing a card reference."""
+    """Return the smallest punctuation/bullet-delimited segment containing a reference."""
     text = effect or ""
-    start = 0
-    for boundary in re.finditer(r"(?<=[.;])\s+", text):
-        end = boundary.start()
-        if start <= match.start() <= end:
-            return text[start:end].strip()
-        start = boundary.end()
-    return text[start:].strip()
+    # Card databases commonly encode alternate effects with bullets. Treat each
+    # bullet as its own segment so an action in one option cannot leak into another.
+    segments = re.split(r"(?<=[.;])\s+|\s*[●•▪]\s*", text)
+    for segment in segments:
+        offset = text.find(segment)
+        if offset <= match.start() < offset + len(segment):
+            return segment.strip(), match.start() - offset
+    return text, match.start()
 
 
-def _relationship_actions(clause):
-    return [name for name, pattern in RELATION_PATTERNS if pattern.search(clause)]
+def _relationship_actions(clause, reference_start):
+    """Return only actions whose textual span actually contains the card name."""
+    actions = []
+    for name, pattern in RELATION_PATTERNS:
+        if any(
+            action_match.start() <= reference_start < action_match.end()
+            for action_match in pattern.finditer(clause)
+        ):
+            actions.append(name)
+    return actions
 
 def analyze_card_relationships(lines):
     """Find explicit card-name references and classify actions in the same effect clause.
@@ -174,8 +184,8 @@ def analyze_card_relationships(lines):
 
             # Use the complete punctuation-delimited clause, not a fixed character
             # window: long effect introductions otherwise hide the action verb.
-            clause = _effect_clause_for_reference(effect, match)
-            relation_types = _relationship_actions(clause)
+            clause, reference_start = _effect_clause_for_reference(effect, match)
+            relation_types = _relationship_actions(clause, reference_start)
             key = (source.ygopro_id, target.ygopro_id)
             if key in seen:
                 continue
@@ -186,25 +196,25 @@ def analyze_card_relationships(lines):
                 "relation_types": relation_types,
                 "evidence": clause[:900],
                 "confidence": (
-                    "explicit_name_and_action" if relation_types else "explicit_name_reference"
+                    "explicit_name_within_action_span" if relation_types else "explicit_name_reference"
                 ),
                 "validation": (
-                    "La carta aparece literalmente en el mismo fragmento que la acción detectada. "
-                    "Esto no demuestra por sí solo que sea el objetivo de esa acción ni confirma "
-                    "una línea de combo, sus condiciones o su legalidad."
+                    "El nombre de la carta está dentro del fragmento textual de la acción detectada. "
+                    "Esto mejora la asociación frente a una coincidencia en el mismo párrafo, pero "
+                    "no confirma por sí solo la legalidad, las condiciones ni una línea de combo."
                     if relation_types else
-                    "Referencia literal detectada, pero no se identificó una acción compatible "
-                    "en el mismo fragmento del efecto."
+                    "Referencia literal detectada, pero el nombre no quedó dentro del fragmento "
+                    "de ninguna acción compatible; la relación queda sin acción confirmada."
                 ),
             })
 
     return {
         "relationships": relationships[:100],
         "relationship_count": len(relationships),
-        "method": "explicit_name_and_clause_action",
+        "method": "explicit_name_within_action_span",
         "limitations": [
-            "Detecta nombres literales del Main y Extra Deck y clasifica acciones en el mismo fragmento del efecto.",
-            "Una acción en el mismo fragmento no demuestra necesariamente que la carta mencionada sea su objetivo.",
-            "No resuelve alias, referencias por categoría, arquetipo o tipo de carta ni verifica costes, condiciones, timing, restricciones o rulings.",
+            "Detecta nombres literales del Main y Extra Deck y exige que el nombre quede dentro del fragmento textual de la acción.",
+            "Separa alternativas indicadas con viñetas y segmentos delimitados por puntuación para evitar mezclar acciones distintas.",
+            "La coincidencia textual no valida costes, condiciones, timing, restricciones, objetivos legales ni rulings; tampoco resuelve alias o referencias por categoría/arquetipo.",
         ],
     }

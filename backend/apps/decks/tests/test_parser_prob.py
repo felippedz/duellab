@@ -380,3 +380,56 @@ class CardRelationshipTests(SimpleTestCase):
         ])
 
         self.assertEqual(result["relationship_count"], 0)
+
+    def test_combo_discovery_builds_two_step_candidate_from_starter(self):
+        from types import SimpleNamespace
+        from apps.decks.services.intelligence import discover_combo_lines
+
+        def make_card(card_id, name, description=""):
+            return SimpleNamespace(
+                ygopro_id=card_id, pk=card_id, name=name, description=description,
+                card_type="Effect Monster", category="monster", attribute="", race="", level=None,
+                atk=None, def_value=None, archetype="", image_small_url="", is_extra_deck=False,
+            )
+
+        starter = make_card(
+            7001, "Starter",
+            "You can add 1 Extender from your Deck to your hand.",
+        )
+        extender = make_card(
+            7002, "Extender",
+            "You can Special Summon Boss from your hand.",
+        )
+        boss = make_card(7003, "Boss")
+        result = discover_combo_lines([
+            SimpleNamespace(card=starter, section="main", quantity=3),
+            SimpleNamespace(card=extender, section="main", quantity=2),
+            SimpleNamespace(card=boss, section="main", quantity=1),
+        ])
+
+        self.assertEqual(result["candidate_line_count"], 1)
+        line = result["lines"][0]
+        self.assertEqual([card["name"] for card in line["cards"]], ["Starter", "Extender", "Boss"])
+        self.assertEqual(line["step_count"], 2)
+        self.assertEqual(line["confidence"], "textual_candidate")
+
+    def test_combo_discovery_does_not_call_single_relation_a_combo(self):
+        from types import SimpleNamespace
+        from apps.decks.services.intelligence import discover_combo_lines
+
+        def make_card(card_id, name, description=""):
+            return SimpleNamespace(
+                ygopro_id=card_id, pk=card_id, name=name, description=description,
+                card_type="Effect Monster", category="monster", attribute="", race="", level=None,
+                atk=None, def_value=None, archetype="", image_small_url="", is_extra_deck=False,
+            )
+
+        starter = make_card(7101, "Starter", "You can add 1 Target from your Deck to your hand.")
+        target = make_card(7102, "Target")
+        result = discover_combo_lines([
+            SimpleNamespace(card=starter, section="main", quantity=1),
+            SimpleNamespace(card=target, section="main", quantity=1),
+        ])
+        self.assertEqual(result["candidate_line_count"], 0)
+        self.assertEqual(result["lines"], [])
+

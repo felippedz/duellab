@@ -57,8 +57,11 @@ The Django root (`http://127.0.0.1:8000/`) returns API information; the UI is se
 The UI includes deck import and match review, deck analysis and export, a searchable card library, and saved-deck editing with card search, add/remove controls, and deletion.
 
 ## Strategic intelligence
-The Intelligence page creates a local factual report by default. It describes recognized deck composition,
-deck sizes, point data, and unresolved cards; it does not guess starters, extenders, combos, or strategic scores.
+The Intelligence page creates a local report by default. In addition to deck composition, sizes, point data,
+and unresolved cards, it scans recognized Main Deck effect text for explainable role signals (starter,
+extender, interaction, protection, recovery, and draw). These are preliminary text-based clues, not confirmed
+gameplay roles: costs, activation conditions, timing, board state, and rulings still require contextual review.
+The local engine does not claim confirmed combos or invent strategic scores.
 
 Optional recommendations use an OpenAI-compatible Chat Completions endpoint. Set `STRATEGY_AI_API_KEY` and
 `STRATEGY_AI_MODEL` in `backend/.env`; `STRATEGY_AI_BASE_URL` defaults to OpenAI's API and can be changed

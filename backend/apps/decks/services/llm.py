@@ -41,8 +41,30 @@ def complete_json(messages: list[dict]) -> dict | None:
         )
     except requests.RequestException as exc:
         raise StrategicProviderError("No se pudo contactar al proveedor de análisis estratégico.") from exc
+    if response.status_code == 401:
+        raise StrategicProviderError(
+            "El proveedor rechazó la autenticación (HTTP 401). Verifica que STRATEGY_AI_API_KEY "
+            "sea una clave vigente del proveedor indicado en STRATEGY_AI_BASE_URL. Si la clave "
+            "fue revocada o rotada, reemplázala en backend/.env y reinicia Django.",
+            status_code=502,
+        )
+    if response.status_code == 403:
+        raise StrategicProviderError(
+            "El proveedor denegó el acceso (HTTP 403). Revisa los permisos del proyecto, "
+            "la organización y el acceso al modelo configurado.",
+            status_code=502,
+        )
+    if response.status_code == 429:
+        raise StrategicProviderError(
+            "El proveedor limitó la solicitud (HTTP 429). Revisa la cuota, el saldo y los límites "
+            "de uso de tu cuenta.",
+            status_code=502,
+        )
     if response.status_code >= 400:
-        raise StrategicProviderError(f"El proveedor de análisis estratégico respondió HTTP {response.status_code}.")
+        raise StrategicProviderError(
+            f"El proveedor de análisis estratégico respondió HTTP {response.status_code}. "
+            "Verifica la URL base, el modelo y la configuración del proveedor."
+        )
     try:
         content = response.json()["choices"][0]["message"]["content"]
         result = json.loads(content)

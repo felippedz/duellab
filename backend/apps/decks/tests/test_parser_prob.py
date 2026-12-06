@@ -160,7 +160,7 @@ class CardRelationshipTests(SimpleTestCase):
         self.assertEqual(relation["source"]["name"], "Example Searcher")
         self.assertEqual(relation["target"]["name"], "Example Target")
         self.assertIn("searches", relation["relation_types"])
-        self.assertEqual(relation["confidence"], "explicit_name_reference")
+        self.assertEqual(relation["confidence"], "explicit_name_and_action")
 
     def test_relationship_engine_does_not_invent_links_without_name_reference(self):
         from types import SimpleNamespace

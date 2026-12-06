@@ -398,7 +398,7 @@ class CardRelationshipTests(SimpleTestCase):
         )
         extender = make_card(
             7002, "Extender",
-            "You can Special Summon Boss from your hand.",
+            "You can Special Summon Boss from your hand by discarding 1 card once per turn.",
         )
         boss = make_card(7003, "Boss")
         result = discover_combo_lines([
@@ -412,6 +412,16 @@ class CardRelationshipTests(SimpleTestCase):
         self.assertEqual([card["name"] for card in line["cards"]], ["Starter", "Extender", "Boss"])
         self.assertEqual(line["step_count"], 2)
         self.assertEqual(line["confidence"], "textual_candidate")
+        second_step = line["steps"][1]
+        self.assertIn(
+            {"kind": "possible_cost", "value": "discard", "evidence": second_step["evidence"][:300]},
+            second_step["requirements"],
+        )
+        self.assertIn(
+            {"kind": "restriction", "value": "once_per_turn", "evidence": second_step["evidence"][:300]},
+            second_step["requirements"],
+        )
+        self.assertEqual(second_step["potential_interruption_windows"][0]["kind"], "summon")
 
     def test_combo_discovery_does_not_call_single_relation_a_combo(self):
         from types import SimpleNamespace

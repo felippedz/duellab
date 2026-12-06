@@ -128,6 +128,7 @@ type StrategyReport = {
   risks: StrategyObservation[]
   role_assessments: StrategyObservation[]
   card_relationships: { relationships: CardRelationship[]; relationship_count: number; method: string; limitations: string[] }
+  combo_discovery: { lines: Array<{ start_card: Card; end_card: Card; cards: Card[]; steps: Array<{ from: Card; to: Card; actions: string[]; zone_transfers: string[]; evidence: string }>; step_count: number; confidence: string; validation: string }>; candidate_line_count: number; starter_count: number; max_steps: number; method: string; limitations: string[] }
   recommendations: StrategyRecommendation[]
   candidate_pool_size: number
   limitations: string[]
@@ -156,6 +157,7 @@ function normalizeStrategyReport(report: StrategyReport): StrategyReport {
         ? legacy.card_relationships.limitations
         : ['Este informe fue generado por una versión anterior y no incluye el análisis de relaciones entre cartas. Genera un nuevo informe para actualizarlo.'],
     },
+    combo_discovery: (report as StrategyReport & { combo_discovery?: StrategyReport['combo_discovery'] }).combo_discovery ?? { lines: [], candidate_line_count: 0, starter_count: 0, max_steps: 4, method: 'legacy_report', limitations: ['Este informe no incluye descubrimiento de líneas de combo. Genera un nuevo análisis para actualizarlo.'] },
   }
 }
 
@@ -1116,6 +1118,34 @@ function StrategyReportView({ report }: { report: StrategyReport }) {
         ) : <p className="strategy-empty">No se encontraron referencias literales entre cartas reconocidas del deck.</p>}
         <ul className="strategy-limitations">
           {report.card_relationships.limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}
+        </ul>
+      </section>
+
+      <section className="panel strategy-section">
+        <div className="strategy-section-heading">
+          <span className="eyebrow">LÍNEAS CANDIDATAS · {report.combo_discovery.candidate_line_count}</span>
+          <h2>Descubrimiento de combos</h2>
+          <p>Inicios detectados: {report.combo_discovery.starter_count}. Se muestran secuencias de dos o más acciones enlazadas.</p>
+        </div>
+        {report.combo_discovery.lines.length ? (
+          <div className="strategy-observations">
+            {report.combo_discovery.lines.map((line, index) => (
+              <article className="strategy-observation" key={line.cards.map(card => card.ygopro_id).join('-') + '-' + index}>
+                <strong>{line.cards.map(card => card.name).join(' → ')}</strong>
+                <p>{line.step_count} pasos · Candidato textual (no confirmado)</p>
+                {line.steps.map((step, stepIndex) => (
+                  <details className="strategy-evidence-details" key={stepIndex}>
+                    <summary>{step.from.name} → {step.to.name}: {step.actions.join(' · ')}</summary>
+                    <p>{step.evidence}</p>
+                  </details>
+                ))}
+                <small>{line.validation}</small>
+              </article>
+            ))}
+          </div>
+        ) : <p className="strategy-empty">Todavía no se detectan secuencias de dos o más acciones enlazadas. Esto no significa que el deck no tenga combos; el motor aún requiere referencias literales entre cartas.</p>}
+        <ul className="strategy-limitations">
+          {report.combo_discovery.limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}
         </ul>
       </section>
 

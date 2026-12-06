@@ -173,6 +173,8 @@ def _relationship_zone_transfers(clause, reference_start):
             transfer = "hand_to_field"
         elif action == "summons" and re.search(r"\bfrom your (?:gy|graveyard)\b", action_text, re.I):
             transfer = "gy_to_field"
+        elif action == "summons" and re.search(r"\bfrom your extra deck\b", action_text, re.I):
+            transfer = "extra_deck_to_field"
         elif action == "sends_to_gy":
             transfer = "to_gy"
         else:
@@ -401,5 +403,161 @@ def discover_combo_lines(lines, max_steps=4, max_lines=20):
             "Costes, condiciones, zonas, OPT/HOPT y ventanas de interacción son pistas extraídas del texto, no validaciones de reglas.",
             "No se valida legalidad de objetivos, prioridad, cadenas, timing, restricciones completas ni estado real del campo.",
             "Las cartas del Side Deck no participan en las líneas.",
+        ],
+    }
+
+
+def simulate_combo_line(lines, line_index, starting_hand_ids, interrupt_at_step=None):
+    """Run a bounded zone-availability simulation, not a Yu-Gi-Oh! rules engine."""
+    discovery = discover_combo_lines(lines)
+    candidates = discovery["lines"]
+    if not isinstance(line_index, int) or line_index < 0 or line_index >= len(candidates):
+        return {
+            "status": "invalid_line",
+            "detail": "El índice de línea no existe en las candidatas actuales.",
+            "candidate_line_count": len(candidates),
+        }
+
+    main_counts, extra_counts, cards = {}, {}, {}
+    for deck_line in lines:
+        if not deck_line.card:
+            continue
+        card_id = deck_line.card.ygopro_id
+        cards[card_id] = deck_line.card
+        if deck_line.section == "main":
+            main_counts[card_id] = main_counts.get(card_id, 0) + deck_line.quantity
+        elif deck_line.section == "extra":
+            extra_counts[card_id] = extra_counts.get(card_id, 0) + deck_line.quantity
+
+    hand_counts = {}
+    for card_id in starting_hand_ids:
+        if card_id not in main_counts:
+            return {
+                "status": "invalid_hand",
+                "detail": f"La carta {card_id} no pertenece al Main Deck reconocido.",
+                "candidate_line_count": len(candidates),
+            }
+        hand_counts[card_id] = hand_counts.get(card_id, 0) + 1
+        if hand_counts[card_id] > main_counts[card_id]:
+            return {
+                "status": "invalid_hand",
+                "detail": f"La mano contiene más copias de {cards[card_id].name} que las incluidas en el Main Deck.",
+                "candidate_line_count": len(candidates),
+            }
+
+    line = candidates[line_index]
+    zones = {
+        "hand": dict(hand_counts),
+        "deck": {card_id: count - hand_counts.get(card_id, 0) for card_id, count in main_counts.items()},
+        "field": {},
+        "gy": {},
+        "extra_deck": dict(extra_counts),
+        "banishment": {},
+    }
+    steps = []
+    status = "completed"
+    detail = "La secuencia textual pudo recorrer las zonas que el motor reconoce."
+    for index, step in enumerate(line["steps"], start=1):
+        source_id = step["from"]["ygopro_id"]
+        target_id = step["to"]["ygopro_id"]
+        if interrupt_at_step == index:
+            status = "interrupted"
+            detail = f"Se simuló una interrupción exitosa antes de resolver el paso {index}."
+            steps.append({
+                "step": index, "status": "interrupted",
+                "from": step["from"], "to": step["to"],
+                "actions": step["actions"], "evidence": step["evidence"],
+            })
+            break
+
+        source_zone = next(
+            (zone for zone in ("hand", "field", "gy") if zones[zone].get(source_id, 0) > 0),
+            None,
+        )
+        if source_zone is None:
+            status = "blocked"
+            detail = f"No se encuentra {step['from']['name']} en mano, campo o Cementerio para continuar la secuencia."
+            steps.append({
+                "step": index, "status": "blocked",
+                "from": step["from"], "to": step["to"],
+                "actions": step["actions"], "evidence": step["evidence"],
+                "reason": "source_unavailable",
+            })
+            break
+
+        transfer_map = {
+            "deck_to_hand": ("deck", "hand"),
+            "hand_to_field": ("hand", "field"),
+            "gy_to_hand": ("gy", "hand"),
+            "gy_to_field": ("gy", "field"),
+            "extra_deck_to_field": ("extra_deck", "field"),
+        }
+        transfer = next((item for item in step.get("zone_transfers", []) if item in transfer_map), None)
+        if transfer is None:
+            status = "incomplete"
+            detail = "La acción no especifica una transferencia de zona compatible; no se puede comprobar la disponibilidad del objetivo."
+            steps.append({
+                "step": index, "status": "unresolved",
+                "from": step["from"], "to": step["to"],
+                "actions": step["actions"], "evidence": step["evidence"],
+                "reason": "unsupported_or_unspecified_zone_transfer",
+            })
+            break
+
+        origin, destination = transfer_map[transfer]
+        if zones[origin].get(target_id, 0) <= 0:
+            status = "blocked"
+            detail = f"{step['to']['name']} no está disponible en la zona requerida ({origin})."
+            steps.append({
+                "step": index, "status": "blocked",
+                "from": step["from"], "to": step["to"],
+                "actions": step["actions"], "evidence": step["evidence"],
+                "reason": "target_unavailable",
+                "required_zone": origin,
+            })
+            break
+
+        zones[origin][target_id] -= 1
+        zones[destination][target_id] = zones[destination].get(target_id, 0) + 1
+        unresolved = [
+            item for item in step.get("requirements", [])
+            if item["kind"] in {"possible_cost", "condition", "restriction", "targeting_or_selection"}
+        ]
+        steps.append({
+            "step": index, "status": "simulated",
+            "from": step["from"], "to": step["to"],
+            "actions": step["actions"], "zone_transfer": transfer,
+            "evidence": step["evidence"],
+            "unresolved_requirements": unresolved,
+            "source_assumption": f"Se asume que el efecto de {step['from']['name']} puede activarse desde su zona actual ({source_zone}); esto no se valida con reglas.",
+        })
+
+    def zone_cards(zone):
+        return [
+            {"card": card_summary(cards[card_id]), "quantity": count}
+            for card_id, count in zones[zone].items()
+            if count > 0 and card_id in cards
+        ]
+
+    return {
+        "status": status,
+        "detail": detail,
+        "line": line,
+        "steps": steps,
+        "final_state": {
+            "hand": zone_cards("hand"),
+            "field": zone_cards("field"),
+            "gy": zone_cards("gy"),
+            "deck_remaining": zone_cards("deck"),
+            "extra_deck_remaining": zone_cards("extra_deck"),
+            "banishment": zone_cards("banishment"),
+        },
+        "starting_hand": [card_summary(cards[card_id]) for card_id in starting_hand_ids],
+        "interrupt_at_step": interrupt_at_step,
+        "limitations": [
+            "Simulación parcial de disponibilidad y movimientos de zona; no es un simulador completo de Yu-Gi-Oh!.",
+            "No valida costes, condiciones, OPT/HOPT, restricciones, legalidad de objetivos, prioridad, cadenas, timing ni rulings.",
+            "Se asume que el efecto de la carta origen puede activarse desde la zona actual; esa condición requiere validación específica.",
+            "Una interrupción se modela como negación exitosa del paso indicado; no simula cartas concretas ni respuestas alternativas.",
         ],
     }

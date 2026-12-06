@@ -59,3 +59,11 @@ class StrategicAnalysisSerializer(serializers.Serializer):
         choices=["consistency", "power", "balanced"],
         default="balanced",
     )
+
+
+class ComboSimulationSerializer(serializers.Serializer):
+    line_index = serializers.IntegerField(min_value=0, max_value=19)
+    starting_hand_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), min_length=1, max_length=12
+    )
+    interrupt_at_step = serializers.IntegerField(min_value=1, max_value=4, required=False, allow_null=True)

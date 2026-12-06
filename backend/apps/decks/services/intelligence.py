@@ -134,7 +134,7 @@ def analyze_card_relationships(lines):
             match = re.search(r"(?<![A-Za-z0-9])" + re.escape(target.name) + r"(?![A-Za-z0-9])", effect, re.I)
             if not match:
                 continue
-            context = effect[max(0, match.start() - 100):min(len(effect), match.end() + 100)]
+            context = effect[max(0, match.start() - 180):min(len(effect), match.end() + 220)]
             relation_types = [name for name, pattern in RELATION_PATTERNS if pattern.search(context)]
             key = (source.ygopro_id, target.ygopro_id)
             if key in seen:
@@ -144,7 +144,7 @@ def analyze_card_relationships(lines):
                 "source": card_summary(source),
                 "target": card_summary(target),
                 "relation_types": relation_types,
-                "evidence": context.strip()[:300],
+                "evidence": context.strip()[:600],
                 "confidence": "explicit_name_reference",
                 "validation": (
                     "Referencia literal detectada en el texto oficial almacenado; "

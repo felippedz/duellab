@@ -9,6 +9,7 @@ from apps.cards.services.points import active_point_list, points_map, resolve_po
 from apps.decks.models import DeckAnalysis
 
 from .llm import StrategicProviderError, complete_json, provider_configured
+from .intelligence import analyze_deck_roles
 from .versioning import lines_for, run_analysis
 
 
@@ -41,6 +42,7 @@ def _local_report(version, playstyle, priority, analysis, lines, point_list):
     known_copies = sum(line.quantity for line in lines if line.card)
     unknown_copies = sum(line.quantity for line in lines if not line.card)
     findings = []
+    role_analysis = analyze_deck_roles(lines)
 
     categories = stats["category_counts"]
     if categories:
@@ -58,6 +60,14 @@ def _local_report(version, playstyle, priority, analysis, lines, point_list):
         findings.append({
             "title": "Arquetipos presentes en los datos",
             "detail": detail,
+            "evidence_card_ids": [],
+        })
+
+    if role_analysis["role_counts"]:
+        role_text = ", ".join(f"{role}: {count}" for role, count in role_analysis["role_counts"].items())
+        findings.append({
+            "title": "Funciones sugeridas por los efectos",
+            "detail": f"Se detectaron indicios textuales en {role_analysis['classified_cards']} cartas: {role_text}. Son pistas para revisión, no una clasificación definitiva de jugabilidad.",
             "evidence_card_ids": [],
         })
 
@@ -111,16 +121,19 @@ def _local_report(version, playstyle, priority, analysis, lines, point_list):
             "archetype_distribution": stats["archetype_distribution"],
             "monster_level_distribution": stats["monster_level_distribution"],
             "points": point_summary,
+            "strategic_profile": role_analysis["role_counts"],
+            "classified_cards": role_analysis["classified_cards"],
         },
         "findings": findings,
         "strengths": [],
         "risks": [],
-        "role_assessments": [],
+        "role_assessments": role_analysis["role_assessments"],
         "recommendations": [],
         "candidate_pool_size": 0,
         "limitations": [
-            "El análisis local informa composición y datos comprobables, pero no deduce starters, extensores ni combos.",
-            "Configura un proveedor compatible con Chat Completions para generar recomendaciones estratégicas.",
+            "Los roles locales son indicios basados en patrones del texto del efecto; el contexto, los costes y los rulings pueden cambiar su función real.",
+            "No se declaran combos confirmados ni se calcula una puntuación subjetiva de fuerza del deck.",
+            "La asesoría IA opcional puede ampliar el razonamiento, pero sus conclusiones siguen siendo hipótesis verificables.",
         ],
     }
 

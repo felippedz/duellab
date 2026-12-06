@@ -182,3 +182,56 @@ class CardRelationshipTests(SimpleTestCase):
 
         self.assertEqual(result["relationships"], [])
         self.assertEqual(result["relationship_count"], 0)
+
+
+    def test_relationship_labels_distinguish_search_and_recovery(self):
+        from types import SimpleNamespace
+        from apps.decks.services.intelligence import analyze_card_relationships
+
+        def make_card(card_id, name, description=""):
+            return SimpleNamespace(
+                ygopro_id=card_id, pk=card_id, name=name, description=description,
+                card_type="Effect Monster", category="monster", attribute="", race="", level=None,
+                atk=None, def_value=None, archetype="", image_small_url="", is_extra_deck=False,
+            )
+
+        searcher = make_card(
+            3001, "Deck Searcher",
+            "Add 1 Recovery Target from your Deck to your hand.",
+        )
+        recoverer = make_card(
+            3002, "Graveyard Recoverer",
+            "Add 1 Recovery Target from your GY to your hand.",
+        )
+        target = make_card(3003, "Recovery Target")
+        result = analyze_card_relationships([
+            SimpleNamespace(card=searcher, section="main", quantity=1),
+            SimpleNamespace(card=recoverer, section="main", quantity=1),
+            SimpleNamespace(card=target, section="main", quantity=1),
+        ])
+
+        by_source = {item["source"]["name"]: item["relation_types"] for item in result["relationships"]}
+        self.assertIn("searches", by_source["Deck Searcher"])
+        self.assertNotIn("recovers", by_source["Deck Searcher"])
+        self.assertIn("recovers", by_source["Graveyard Recoverer"])
+        self.assertNotIn("searches", by_source["Graveyard Recoverer"])
+
+    def test_side_deck_cards_are_not_used_as_relationship_targets(self):
+        from types import SimpleNamespace
+        from apps.decks.services.intelligence import analyze_card_relationships
+
+        def make_card(card_id, name, description=""):
+            return SimpleNamespace(
+                ygopro_id=card_id, pk=card_id, name=name, description=description,
+                card_type="Effect Monster", category="monster", attribute="", race="", level=None,
+                atk=None, def_value=None, archetype="", image_small_url="", is_extra_deck=False,
+            )
+
+        source = make_card(4001, "Main Card", "Add 1 Side Target from your Deck to your hand.")
+        side_target = make_card(4002, "Side Target")
+        result = analyze_card_relationships([
+            SimpleNamespace(card=source, section="main", quantity=1),
+            SimpleNamespace(card=side_target, section="side", quantity=1),
+        ])
+
+        self.assertEqual(result["relationship_count"], 0)

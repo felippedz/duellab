@@ -93,3 +93,36 @@ class ProbabilityTests(SimpleTestCase):
     def test_invalid_inputs(self):
         with self.assertRaises(ValueError):
             P.prob_requirements(40, [(3, frozenset({"s"}))], 50, {"s": 1})
+
+
+class StrategicSignalTests(SimpleTestCase):
+    def test_effect_text_produces_explainable_role_signals(self):
+        from types import SimpleNamespace
+        from apps.decks.services.intelligence import analyze_deck_roles
+
+        card = SimpleNamespace(
+            ygopro_id=123,
+            name="Example Searcher",
+            description="If this card is Normal Summoned: You can add 1 Spell from your Deck to your hand.",
+        )
+        line = SimpleNamespace(card=card, section="main", quantity=3)
+        result = analyze_deck_roles([line])
+
+        self.assertEqual(result["role_counts"], {"starter": 3})
+        self.assertEqual(result["classified_cards"], 1)
+        self.assertIn("starter", result["role_assessments"][0]["roles"])
+
+    def test_extra_deck_cards_are_not_counted_as_main_engine_roles(self):
+        from types import SimpleNamespace
+        from apps.decks.services.intelligence import analyze_deck_roles
+
+        card = SimpleNamespace(
+            ygopro_id=456,
+            name="Example Negator",
+            description="You can negate the activation of a Spell Card.",
+        )
+        line = SimpleNamespace(card=card, section="extra", quantity=1)
+        result = analyze_deck_roles([line])
+
+        self.assertEqual(result["role_counts"], {})
+        self.assertEqual(result["role_assessments"], [])

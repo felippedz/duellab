@@ -130,3 +130,55 @@ class StrategicSignalTests(SimpleTestCase):
 
         self.assertEqual(result["role_counts"], {})
         self.assertEqual(result["role_assessments"], [])
+
+
+
+class CardRelationshipTests(SimpleTestCase):
+    def test_explicit_card_reference_creates_explainable_relationship(self):
+        from types import SimpleNamespace
+        from apps.decks.services.intelligence import analyze_card_relationships
+
+        def make_card(card_id, name, description=""):
+            return SimpleNamespace(
+                ygopro_id=card_id, pk=card_id, name=name, description=description,
+                card_type="Effect Monster", category="monster", attribute="", race="", level=None,
+                atk=None, def_value=None, archetype="", image_small_url="", is_extra_deck=False,
+            )
+
+        source = make_card(
+            1001, "Example Searcher",
+            "You can add 1 Example Target from your Deck to your hand.",
+        )
+        target = make_card(1002, "Example Target")
+        result = analyze_card_relationships([
+            SimpleNamespace(card=source, section="main", quantity=2),
+            SimpleNamespace(card=target, section="main", quantity=1),
+        ])
+
+        self.assertEqual(result["relationship_count"], 1)
+        relation = result["relationships"][0]
+        self.assertEqual(relation["source"]["name"], "Example Searcher")
+        self.assertEqual(relation["target"]["name"], "Example Target")
+        self.assertIn("searches", relation["relation_types"])
+        self.assertEqual(relation["confidence"], "explicit_name_reference")
+
+    def test_relationship_engine_does_not_invent_links_without_name_reference(self):
+        from types import SimpleNamespace
+        from apps.decks.services.intelligence import analyze_card_relationships
+
+        def make_card(card_id, name, description=""):
+            return SimpleNamespace(
+                ygopro_id=card_id, pk=card_id, name=name, description=description,
+                card_type="Effect Monster", category="monster", attribute="", race="", level=None,
+                atk=None, def_value=None, archetype="", image_small_url="", is_extra_deck=False,
+            )
+
+        a = make_card(2001, "Alpha", "You can Special Summon a monster from your Deck.")
+        b = make_card(2002, "Beta")
+        result = analyze_card_relationships([
+            SimpleNamespace(card=a, section="main", quantity=1),
+            SimpleNamespace(card=b, section="main", quantity=1),
+        ])
+
+        self.assertEqual(result["relationships"], [])
+        self.assertEqual(result["relationship_count"], 0)

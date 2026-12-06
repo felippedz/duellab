@@ -206,13 +206,23 @@ const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, ''
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response
+  const controller = new AbortController()
+  const timeoutId = window.setTimeout(() => controller.abort(), 45000)
   try {
-    response = await fetch(`${API_BASE}${path}`, init)
+    response = await fetch(`${API_BASE}${path}`, {
+      ...init,
+      signal: init?.signal ?? controller.signal,
+    })
   } catch (error) {
     if (error instanceof TypeError) {
       throw new Error('No se pudo conectar con Django. Inicia el backend en el puerto 8000 y vuelve a intentarlo.')
     }
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new Error('La solicitud tardó más de 45 segundos y fue cancelada. Comprueba el backend e inténtalo de nuevo.')
+    }
     throw error
+  } finally {
+    window.clearTimeout(timeoutId)
   }
   const text = await response.text()
   let payload: unknown

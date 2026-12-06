@@ -104,6 +104,8 @@ class StrategicSignalTests(SimpleTestCase):
             ygopro_id=123,
             name="Example Searcher",
             description="If this card is Normal Summoned: You can add 1 Spell from your Deck to your hand.",
+            pk=123, category="monster", attribute="", race="", level=None, atk=None,
+            def_value=None, archetype="", image_small_url="", is_extra_deck=False,
         )
         line = SimpleNamespace(card=card, section="main", quantity=3)
         result = analyze_deck_roles([line])
@@ -120,6 +122,8 @@ class StrategicSignalTests(SimpleTestCase):
             ygopro_id=456,
             name="Example Negator",
             description="You can negate the activation of a Spell Card.",
+            pk=456, category="monster", attribute="", race="", level=None, atk=None,
+            def_value=None, archetype="", image_small_url="", is_extra_deck=True,
         )
         line = SimpleNamespace(card=card, section="extra", quantity=1)
         result = analyze_deck_roles([line])

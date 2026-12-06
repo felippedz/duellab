@@ -128,7 +128,7 @@ type StrategyReport = {
   risks: StrategyObservation[]
   role_assessments: StrategyObservation[]
   card_relationships: { relationships: CardRelationship[]; relationship_count: number; method: string; limitations: string[] }
-  combo_discovery: { lines: Array<{ start_card: Card; end_card: Card; cards: Card[]; steps: Array<{ from: Card; to: Card; actions: string[]; zone_transfers: string[]; evidence: string }>; step_count: number; confidence: string; validation: string }>; candidate_line_count: number; starter_count: number; max_steps: number; method: string; limitations: string[] }
+  combo_discovery: { lines: Array<{ start_card: Card; end_card: Card; cards: Card[]; steps: Array<{ from: Card; to: Card; actions: string[]; zone_transfers: string[]; evidence: string; requirements: Array<{ kind: string; value: string; evidence: string }>; potential_interruption_windows: Array<{ kind: string; note: string }>; assessment: string }>; step_count: number; confidence: string; validation: string }>; candidate_line_count: number; starter_count: number; max_steps: number; method: string; limitations: string[] }
   recommendations: StrategyRecommendation[]
   candidate_pool_size: number
   limitations: string[]
@@ -1137,6 +1137,16 @@ function StrategyReportView({ report }: { report: StrategyReport }) {
                   <details className="strategy-evidence-details" key={stepIndex}>
                     <summary>{step.from.name} → {step.to.name}: {step.actions.join(' · ')}</summary>
                     <p>{step.evidence}</p>
+                    {step.requirements.length > 0 && (
+                      <p><strong>Pistas de requisitos:</strong> {step.requirements.map(item => item.value).join(' · ')}</p>
+                    )}
+                    {step.potential_interruption_windows.length > 0 && (
+                      <div>
+                        <strong>Posibles ventanas de interacción</strong>
+                        <ul>{step.potential_interruption_windows.map((window, windowIndex) => <li key={windowIndex}>{window.note}</li>)}</ul>
+                      </div>
+                    )}
+                    <small>Evaluación: indicios textuales; no es una validación de reglas.</small>
                   </details>
                 ))}
                 <small>{line.validation}</small>

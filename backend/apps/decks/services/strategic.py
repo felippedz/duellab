@@ -9,7 +9,7 @@ from apps.cards.services.points import active_point_list, points_map, resolve_po
 from apps.decks.models import DeckAnalysis
 
 from .llm import StrategicProviderError, complete_json, provider_configured
-from .intelligence import analyze_card_relationships, analyze_deck_roles
+from .intelligence import analyze_card_relationships, analyze_deck_roles, discover_combo_lines
 from .versioning import lines_for, run_analysis
 
 
@@ -44,6 +44,7 @@ def _local_report(version, playstyle, priority, analysis, lines, point_list):
     findings = []
     role_analysis = analyze_deck_roles(lines)
     relationship_analysis = analyze_card_relationships(lines)
+    combo_analysis = discover_combo_lines(lines)
 
     categories = stats["category_counts"]
     if categories:
@@ -134,6 +135,7 @@ def _local_report(version, playstyle, priority, analysis, lines, point_list):
         "risks": [],
         "role_assessments": role_analysis["role_assessments"],
         "card_relationships": relationship_analysis,
+        "combo_discovery": combo_analysis,
         "recommendations": [],
         "candidate_pool_size": 0,
         "limitations": [

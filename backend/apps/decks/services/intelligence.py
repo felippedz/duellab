@@ -271,7 +271,7 @@ def _candidate_step_requirements(evidence, actions):
             requirements.append({"kind": "zone_reference", "value": zone, "evidence": text[:300]})
 
     for cost, pattern in (
-        ("discard", r"discard(?:\s+\d+|\s+1|\s+one)?\s+cards?"),
+        ("discard", r"discard(?:ing)?(?:\s+\d+|\s+1|\s+one)?\s+cards?"),
         ("tribute", r"tribute\s+(?:this card|1|one|a)"),
         ("banish", r"banish\s+(?:this card|1|one|a|cards?)"),
         ("pay_lp", r"pay\s+\d+\s+lp"),

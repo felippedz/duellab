@@ -252,7 +252,7 @@ class CardRelationshipTests(SimpleTestCase):
         self.assertEqual(relation["source"]["name"], "Ancient Gear Dark Golem")
         self.assertEqual(relation["target"]["name"], "Geartown")
         self.assertIn("searches", relation["relation_types"])
-        self.assertEqual(relation["confidence"], "explicit_name_and_action")
+        self.assertEqual(relation["confidence"], "explicit_name_within_action_span")
 
     def test_relationship_engine_recognizes_distinct_action_types(self):
         from types import SimpleNamespace

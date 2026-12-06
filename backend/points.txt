@@ -782,4 +782,4 @@ Zenet Revelator Nefertari	5
 Zenet-Nakhte Sphinx	25
 Zoodiac Barrage	25
 Zoodiac Broadbull	40
-Zoodiac Ratpier 50
+Zoodiac Ratpier	50

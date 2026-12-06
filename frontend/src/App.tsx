@@ -99,6 +99,7 @@ type CardRelationship = {
   source: Card
   target: Card
   relation_types: string[]
+  zone_transfers?: string[]
   evidence: string
   confidence: string
   validation: string
@@ -1033,6 +1034,26 @@ function StrategyReportView({ report }: { report: StrategyReport }) {
     offensive: 'Ofensiva',
     defensive: 'Defensiva',
   })[category]
+  const relationLabels: Record<string, string> = {
+    searches: 'Busca',
+    recovers: 'Recupera',
+    summons: 'Invoca',
+    sends_to_gy: 'Envía al Cementerio',
+    destroys: 'Destruye',
+    banishes: 'Destierra',
+    negates: 'Niega',
+    draws: 'Roba',
+    returns: 'Devuelve',
+    equips: 'Equipa',
+    protects: 'Protege',
+  }
+  const zoneTransferLabels: Record<string, string> = {
+    deck_to_hand: 'Deck → mano',
+    gy_to_hand: 'Cementerio → mano',
+    hand_to_field: 'Mano → campo',
+    gy_to_field: 'Cementerio → campo',
+    to_gy: '→ Cementerio',
+  }
 
   return (
     <div className="strategy-report">
@@ -1083,7 +1104,7 @@ function StrategyReportView({ report }: { report: StrategyReport }) {
             {report.card_relationships.relationships.map((relation, index) => (
               <article className="strategy-observation" key={`${relation.source.ygopro_id}-${relation.target.ygopro_id}-${index}`}>
                 <strong>{relation.source.name} → {relation.target.name}</strong>
-                <p>{relation.relation_types.length ? relation.relation_types.join(' · ') : 'Referencia directa sin acción identificada'}</p>
+                <p>{relation.relation_types.length ? relation.relation_types.map((type) => relationLabels[type] || type).join(' · ') : 'Referencia directa sin acción confirmada'}{relation.zone_transfers?.length ? ` · ${relation.zone_transfers.map((transfer) => zoneTransferLabels[transfer] || transfer).join(' · ')}` : ''}</p>
                 <details className="strategy-evidence-details">
                   <summary>Consultar evidencia del efecto</summary>
                   <p>{relation.evidence}</p>

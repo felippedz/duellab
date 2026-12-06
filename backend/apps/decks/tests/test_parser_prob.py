@@ -208,11 +208,13 @@ class CardRelationshipTests(SimpleTestCase):
             "Add 1 Recovery Target from your GY to your hand.",
         )
         target = make_card(3003, "Recovery Target")
+        geartown = make_card(3005, "Geartown")
         result = analyze_card_relationships([
             SimpleNamespace(card=searcher, section="main", quantity=1),
             SimpleNamespace(card=up_to_searcher, section="main", quantity=1),
             SimpleNamespace(card=recoverer, section="main", quantity=1),
             SimpleNamespace(card=target, section="main", quantity=1),
+            SimpleNamespace(card=geartown, section="main", quantity=1),
         ])
 
         by_source = {item["source"]["name"]: item["relation_types"] for item in result["relationships"]}

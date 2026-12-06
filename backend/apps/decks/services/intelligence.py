@@ -241,6 +241,18 @@ def analyze_card_relationships(lines):
                 ),
             })
 
+    return {
+        "relationships": relationships[:100],
+        "relationship_count": len(relationships),
+        "method": "explicit_name_within_action_span",
+        "limitations": [
+            "Detecta nombres literales del Main y Extra Deck y exige que el nombre quede dentro del fragmento textual de la acción.",
+            "Separa alternativas indicadas con viñetas y segmentos delimitados por puntuación para evitar mezclar acciones distintas.",
+            "La coincidencia textual no valida costes, condiciones, timing, restricciones, objetivos legales ni rulings; tampoco resuelve alias o referencias por categoría/arquetipo.",
+        ],
+    }
+
+
 
 def discover_combo_lines(lines, max_steps=4, max_lines=20):
     """Build conservative multi-card paths from explicit in-deck action references.
@@ -332,16 +344,5 @@ def discover_combo_lines(lines, max_steps=4, max_lines=20):
             "Las líneas son candidatas textuales, no combos confirmados ni simulaciones de reglas.",
             "No se modelan costes, condiciones, OPT/HOPT, restricciones de invocación, timing, objetivos legales ni estado del campo.",
             "Las cartas del Side Deck no participan en las líneas.",
-        ],
-    }
-
-    return {
-        "relationships": relationships[:100],
-        "relationship_count": len(relationships),
-        "method": "explicit_name_within_action_span",
-        "limitations": [
-            "Detecta nombres literales del Main y Extra Deck y exige que el nombre quede dentro del fragmento textual de la acción.",
-            "Separa alternativas indicadas con viñetas y segmentos delimitados por puntuación para evitar mezclar acciones distintas.",
-            "La coincidencia textual no valida costes, condiciones, timing, restricciones, objetivos legales ni rulings; tampoco resuelve alias o referencias por categoría/arquetipo.",
         ],
     }

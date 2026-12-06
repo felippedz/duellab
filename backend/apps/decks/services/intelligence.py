@@ -254,6 +254,58 @@ def analyze_card_relationships(lines):
 
 
 
+
+def _candidate_step_requirements(evidence, actions):
+    """Extract textual hints without asserting game-rule validity."""
+    text = evidence or ""
+    requirements = []
+    windows = []
+    for zone, pattern in (
+        ("deck", r"from your deck"),
+        ("hand", r"from your hand"),
+        ("gy", r"from your (?:gy|graveyard)"),
+        ("banishment", r"from your (?:banished zone|banishment)"),
+        ("field", r"you control|on the field"),
+    ):
+        if re.search(pattern, text, re.I):
+            requirements.append({"kind": "zone_reference", "value": zone, "evidence": text[:300]})
+
+    for cost, pattern in (
+        ("discard", r"discard(?:\s+\d+|\s+1|\s+one)?\s+cards?"),
+        ("tribute", r"tribute\s+(?:this card|1|one|a)"),
+        ("banish", r"banish\s+(?:this card|1|one|a|cards?)"),
+        ("pay_lp", r"pay\s+\d+\s+lp"),
+        ("detach", r"detach\s+(?:\d+|1|one)\s+material"),
+        ("send_to_gy_as_cost", r"send\s+(?:this card|1|one|a|it)\s+to the gy"),
+    ):
+        if re.search(pattern, text, re.I):
+            requirements.append({"kind": "possible_cost", "value": cost, "evidence": text[:300]})
+
+    if re.search(r"once per turn", text, re.I):
+        requirements.append({"kind": "restriction", "value": "once_per_turn", "evidence": text[:300]})
+    if re.search(r"you cannot special summon", text, re.I):
+        requirements.append({"kind": "restriction", "value": "summon_restriction", "evidence": text[:300]})
+    if re.search(r"if you control|while you control|if this card is", text, re.I):
+        requirements.append({"kind": "condition", "value": "field_condition", "evidence": text[:300]})
+    if re.search(r"target\s+1|choose 1", text, re.I):
+        requirements.append({"kind": "targeting_or_selection", "value": "target_or_choose", "evidence": text[:300]})
+
+    window_map = {
+        "searches": ("search_or_add", "La búsqueda o adición puede ser un punto de interacción; depende del efecto y del timing."),
+        "summons": ("summon", "La invocación puede abrir una ventana de respuesta; no se determina aquí si es negable."),
+        "recovers": ("graveyard_recovery", "La recuperación desde el Cementerio puede ser interrumpible según el efecto y el timing."),
+        "returns": ("return_or_bounce", "El retorno puede ser un punto de interacción; depende del efecto concreto."),
+    }
+    for action in actions:
+        if action in window_map:
+            code, note = window_map[action]
+            windows.append({"kind": code, "note": note})
+    return {
+        "requirements": requirements,
+        "potential_interruption_windows": windows,
+        "assessment": "textual_hints_only",
+    }
+
 def discover_combo_lines(lines, max_steps=4, max_lines=20):
     """Build conservative multi-card paths from explicit in-deck action references.
 
@@ -283,6 +335,7 @@ def discover_combo_lines(lines, max_steps=4, max_lines=20):
                 "actions": actions,
                 "zone_transfers": relation.get("zone_transfers", []),
                 "evidence": relation["evidence"],
+                **_candidate_step_requirements(relation["evidence"], actions),
             })
 
     starters = [
@@ -305,6 +358,9 @@ def discover_combo_lines(lines, max_steps=4, max_lines=20):
                 "actions": edge["actions"],
                 "zone_transfers": edge["zone_transfers"],
                 "evidence": edge["evidence"],
+                "requirements": edge["requirements"],
+                "potential_interruption_windows": edge["potential_interruption_windows"],
+                "assessment": edge["assessment"],
             }]
             next_visited = visited | {target_id}
             if len(next_steps) >= 2:
@@ -342,7 +398,8 @@ def discover_combo_lines(lines, max_steps=4, max_lines=20):
         "limitations": [
             "Solo se generan líneas de dos o más acciones enlazadas mediante nombres literales de cartas del Main o Extra Deck.",
             "Las líneas son candidatas textuales, no combos confirmados ni simulaciones de reglas.",
-            "No se modelan costes, condiciones, OPT/HOPT, restricciones de invocación, timing, objetivos legales ni estado del campo.",
+            "Costes, condiciones, zonas, OPT/HOPT y ventanas de interacción son pistas extraídas del texto, no validaciones de reglas.",
+            "No se valida legalidad de objetivos, prioridad, cadenas, timing, restricciones completas ni estado real del campo.",
             "Las cartas del Side Deck no participan en las líneas.",
         ],
     }

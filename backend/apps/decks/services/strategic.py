@@ -68,7 +68,11 @@ def _local_report(version, playstyle, priority, analysis, lines, point_list):
         role_text = ", ".join(f"{role}: {count}" for role, count in role_analysis["role_counts"].items())
         findings.append({
             "title": "Funciones sugeridas por los efectos",
-            "detail": f"Se detectaron indicios textuales en {role_analysis['classified_cards']} cartas: {role_text}. Son pistas para revisión, no una clasificación definitiva de jugabilidad.",
+            "detail": (
+                f"Se detectaron indicios textuales en {role_analysis['classified_cards']} cartas distintas. "
+                f"Conteo por copias en el Main Deck: {role_text}. Una carta puede aportar a varias funciones; "
+                "son pistas para revisión, no una clasificación definitiva de jugabilidad."
+            ),
             "evidence_card_ids": [],
         })
 

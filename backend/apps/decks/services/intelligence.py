@@ -127,14 +127,14 @@ RELATION_PATTERNS = (
 
 def _effect_clause_for_reference(effect, match):
     """Return the punctuation-delimited effect clause containing a card reference."""
-    clauses = re.split(r"(?<=[.;])\s+", effect or "")
-    offset = 0
-    for clause in clauses:
-        clause_end = offset + len(clause)
-        if offset <= match.start() <= clause_end:
-            return clause.strip()
-        offset = clause_end + 1
-    return (effect or "").strip()
+    text = effect or ""
+    start = 0
+    for boundary in re.finditer(r"(?<=[.;])\s+", text):
+        end = boundary.start()
+        if start <= match.start() <= end:
+            return text[start:end].strip()
+        start = boundary.end()
+    return text[start:].strip()
 
 
 def _relationship_actions(clause):

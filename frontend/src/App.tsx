@@ -1033,7 +1033,7 @@ function App() {
 type ComboSimulationResult = {
   status: string
   detail: string
-  steps: Array<{ step: number; status: string; from: Card; to: Card; reason?: string; zone_transfer?: string }>
+  steps: Array<{ step: number; status: string; from: Card; to: Card; reason?: string; zone_transfer?: string; source_assumption?: string; unresolved_requirements?: Array<{ kind: string; value: string }> }>
   final_state?: Record<string, Array<{ card: Card; quantity: number }>>
   limitations?: string[]
 }
@@ -1257,7 +1257,11 @@ function StrategyReportView({ report, deck }: { report: StrategyReport; deck: De
                 <strong>Resultado: {({ completed: 'Secuencia recorrida', interrupted: 'Interrumpida', blocked: 'Bloqueada', incomplete: 'Incompleta', invalid_hand: 'Mano inválida', invalid_line: 'Línea inválida', error: 'Error' } as Record<string, string>)[simulationResult.status] || simulationResult.status}</strong>
                 <p>{simulationResult.detail}</p>
                 {simulationResult.steps.map((step) => (
-                  <p key={step.step}>Paso {step.step}: {step.from.name} → {step.to.name} · {step.status}{step.reason ? ` · ${step.reason}` : ''}</p>
+                  <div key={step.step}>
+                    <p>Paso {step.step}: {step.from.name} → {step.to.name} · {step.status}{step.zone_transfer ? ` · ${step.zone_transfer}` : ''}{step.reason ? ` · ${step.reason}` : ''}</p>
+                    {step.unresolved_requirements?.length ? <small>Requisitos sin validar: {step.unresolved_requirements.map((item) => item.value).join(' · ')}</small> : null}
+                    {step.source_assumption ? <small>{step.source_assumption}</small> : null}
+                  </div>
                 ))}
                 {simulationResult.final_state && (
                   <div>

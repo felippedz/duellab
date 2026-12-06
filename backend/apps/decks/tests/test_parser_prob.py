@@ -337,6 +337,38 @@ class CardRelationshipTests(SimpleTestCase):
         self.assertIn("U.A. Stadium", relation["evidence"])
         self.assertIn("from your GY", relation["evidence"])
 
+    def test_archetype_reference_links_only_matching_card_category(self):
+        from types import SimpleNamespace
+        from apps.decks.services.intelligence import analyze_card_relationships
+
+        def make_card(card_id, name, description="", archetype="", category="monster", card_type="Effect Monster"):
+            return SimpleNamespace(
+                ygopro_id=card_id, pk=card_id, name=name, description=description,
+                card_type=card_type, category=category, attribute="", race="", level=None,
+                atk=None, def_value=None, archetype=archetype, image_small_url="", is_extra_deck=False,
+            )
+
+        source = make_card(
+            6151, "U.A. Search Spell",
+            'Add 1 "U.A." monster from your Deck to your hand.',
+            category="spell", card_type="Spell Card",
+        )
+        ua_monster = make_card(6152, "U.A. Midfielder", archetype="U.A.")
+        ua_spell = make_card(6153, "U.A. Stadium", archetype="U.A.", category="spell", card_type="Spell Card")
+        result = analyze_card_relationships([
+            SimpleNamespace(card=source, section="main", quantity=1),
+            SimpleNamespace(card=ua_monster, section="main", quantity=1),
+            SimpleNamespace(card=ua_spell, section="main", quantity=1),
+        ])
+
+        self.assertEqual(result["relationship_count"], 1)
+        relation = result["relationships"][0]
+        self.assertEqual(relation["target"]["name"], "U.A. Midfielder")
+        self.assertEqual(relation["reference_kind"], "archetype")
+        self.assertEqual(relation["confidence"], "archetype_action_reference")
+        self.assertEqual(relation["relation_types"], ["searches"])
+        self.assertEqual(relation["zone_transfers"], ["deck_to_hand"])
+
     def test_action_in_another_bullet_is_not_attached_to_reference(self):
         from types import SimpleNamespace
         from apps.decks.services.intelligence import analyze_card_relationships

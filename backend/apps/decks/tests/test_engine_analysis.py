@@ -31,7 +31,9 @@ class DeckEngineAnalysisTests(SimpleTestCase):
     def test_hybrid_deck_is_identified_without_purity_penalty_or_fake_score(self):
         lines = [
             self.line(self.make_card(1, "VS Razen", "Vanquish Soul"), quantity=3),
+            self.line(self.make_card(4, "VS Mad Love", "Vanquish Soul"), quantity=1),
             self.line(self.make_card(2, "U.A. Midfielder", "U.A."), quantity=2),
+            self.line(self.make_card(5, "U.A. Perfect Ace", "U.A."), quantity=1),
             self.line(self.make_card(3, "Book of Moon"), quantity=1),
         ]
 
@@ -39,6 +41,7 @@ class DeckEngineAnalysisTests(SimpleTestCase):
 
         self.assertEqual(result["architecture"], "hybrid")
         self.assertEqual(result["engine_count"], 2)
+        self.assertEqual(result["package_candidate_count"], 2)
         self.assertIsNone(result["synergy_index"])
         self.assertEqual(result["synergy_status"], "pending_relationship_validation")
         self.assertEqual(result["generic_support"]["copy_count"], 1)
@@ -49,7 +52,9 @@ class DeckEngineAnalysisTests(SimpleTestCase):
     def test_equal_size_engines_are_both_co_primary(self):
         lines = [
             self.line(self.make_card(5, "VS Card", "Vanquish Soul"), quantity=2),
+            self.line(self.make_card(7, "VS Second", "Vanquish Soul")),
             self.line(self.make_card(6, "UA Card", "U.A."), quantity=2),
+            self.line(self.make_card(8, "UA Second", "U.A.")),
         ]
 
         result = analyze_deck_engines(lines)
@@ -67,7 +72,7 @@ class DeckEngineAnalysisTests(SimpleTestCase):
 
         result = analyze_deck_engines(lines)
 
-        self.assertEqual(result["architecture"], "single_engine")
+        self.assertEqual(result["architecture"], "single_package_candidate")
         self.assertEqual(result["engine_count"], 1)
         self.assertEqual(result["engines"][0]["copy_count"], 5)
 
@@ -80,8 +85,9 @@ class DeckEngineAnalysisTests(SimpleTestCase):
 
         result = analyze_deck_engines(lines)
 
-        self.assertEqual(result["architecture"], "single_engine")
-        self.assertEqual([item["name"] for item in result["engines"]], ["Vanquish Soul"])
+        self.assertEqual(result["architecture"], "unclassified_with_isolated_archetype_cards")
+        self.assertEqual(result["engines"], [])
+        self.assertEqual([item["name"] for item in result["isolated_archetype_cards"]], ["Vanquish Soul"])
 
     def test_cross_engine_combo_path_is_labeled_only_when_explicit_edges_form_a_path(self):
         source = self.make_card(
@@ -116,3 +122,44 @@ class DeckEngineAnalysisTests(SimpleTestCase):
         result = discover_combo_lines([self.line(source), self.line(unrelated)])
 
         self.assertEqual(result["candidate_line_count"], 0)
+
+
+    def test_singleton_archetypes_are_not_reported_as_engines(self):
+        lines = [
+            self.line(self.make_card(60, "Ancient Gear", "Ancient Gear"), quantity=3),
+            self.line(self.make_card(61, "Harpie's Feather Duster", "Harpie")),
+            self.line(self.make_card(62, "Book of Moon")),
+        ]
+        result = analyze_deck_engines(lines)
+        self.assertEqual(result["engine_count"], 0)
+        self.assertEqual(result["engines"], [])
+        self.assertEqual(
+            [item["name"] for item in result["isolated_archetype_cards"]],
+            ["Ancient Gear", "Harpie"],
+        )
+        self.assertEqual(result["generic_support"]["copy_count"], 1)
+
+    def test_package_relationships_are_reported_as_observations_not_synergy(self):
+        from apps.decks.services.intelligence import analyze_package_relationships
+        ua = self.make_card(70, "U.A. Midfielder", "U.A.")
+        ua2 = self.make_card(71, "U.A. Perfect Ace", "U.A.")
+        vs = self.make_card(72, "Vanquish Soul Razen", "Vanquish Soul")
+        vs2 = self.make_card(73, "Vanquish Soul Mad Love", "Vanquish Soul")
+        lines = [self.line(ua), self.line(ua2), self.line(vs), self.line(vs2)]
+        engines = analyze_deck_engines(lines)
+        relationships = {
+            "relationships": [{
+                "source": {"ygopro_id": 70, "name": ua.name},
+                "target": {"ygopro_id": 72, "name": vs.name},
+                "relation_types": ["searches"],
+                "reference_kind": "card_name",
+                "evidence": "Add 1 Vanquish Soul Razen from your Deck to your hand.",
+            }]
+        }
+        result = analyze_package_relationships(engines, relationships)
+        self.assertEqual(result["connection_count"], 1)
+        self.assertEqual(result["status"], "textual_observations_only")
+        self.assertEqual(
+            result["observed_connections"][0]["assessment"],
+            "observed_textual_connection_not_validated_synergy",
+        )

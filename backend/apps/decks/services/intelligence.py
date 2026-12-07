@@ -1192,6 +1192,7 @@ def annotate_combo_functional_evidence(combo_analysis, functional_analysis):
             "provider_evidence": relation["provider_evidence"],
             "consumer_evidence": relation["consumer_evidence"],
             "confidence": relation["confidence"],
+            "resource_availability": relation.get("resource_availability"),
             "assessment": "two_card_resource_link_candidate_not_executable_combo",
         }
         for relation in relations[:100]

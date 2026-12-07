@@ -165,7 +165,7 @@ type StrategyReport = {
   structural_compatibility_analysis?: StructuralCompatibilityAnalysis
   resource_profile_analysis?: ResourceProfileAnalysis
   functional_synergy_analysis?: FunctionalSynergyAnalysis
-  combo_discovery: { functional_link_candidates?: Array<{ provider_card: Card; consumer_card: Card; provider_package: string; consumer_package: string; resource: string; classification: string; provider_evidence: string; consumer_evidence: string; confidence: string; resource_availability?: { status: string; source_zone: string | null; eligible_card_count: number | null; eligible_cards: Array<{ card: Card; quantity: number }>; detail: string }; assessment: string }>; lines: Array<{ functional_support_evidence?: Array<{ provider_card: Card; consumer_card: Card; resource: string; classification: string }>; functional_support_status?: string; start_card: Card; end_card: Card; cards: Card[]; engine_path?: string[]; cross_engine?: boolean; steps: Array<{ from: Card; to: Card; actions: string[]; zone_transfers: string[]; evidence: string; requirements: Array<{ kind: string; value: string; evidence: string }>; potential_interruption_windows: Array<{ kind: string; note: string }>; assessment: string }>; step_count: number; confidence: string; validation: string }>; candidate_line_count: number; starter_count: number; max_steps: number; method: string; limitations: string[] }
+  combo_discovery: { strategic_routes?: { routes: Array<{ id: string; title: string; cards: Card[]; supporting_cards: Card[]; extra_deck_targets: Card[]; requirements: string[]; evidence: Record<string, string>; validation: string; missing_conditions: string[] }>; route_count: number; type_conversion_synergies: Array<{ card: Card; evidence: string[]; deck_machine_cards: Card[]; strategic_note: string; limitations: string[] }>; type_conversion_count: number; limitations: string[] }; functional_link_candidates?: Array<{ provider_card: Card; consumer_card: Card; provider_package: string; consumer_package: string; resource: string; classification: string; provider_evidence: string; consumer_evidence: string; confidence: string; resource_availability?: { status: string; source_zone: string | null; eligible_card_count: number | null; eligible_cards: Array<{ card: Card; quantity: number }>; detail: string }; assessment: string }>; lines: Array<{ functional_support_evidence?: Array<{ provider_card: Card; consumer_card: Card; resource: string; classification: string }>; functional_support_status?: string; start_card: Card; end_card: Card; cards: Card[]; engine_path?: string[]; cross_engine?: boolean; steps: Array<{ from: Card; to: Card; actions: string[]; zone_transfers: string[]; evidence: string; requirements: Array<{ kind: string; value: string; evidence: string }>; potential_interruption_windows: Array<{ kind: string; note: string }>; assessment: string }>; step_count: number; confidence: string; validation: string }>; candidate_line_count: number; starter_count: number; max_steps: number; method: string; limitations: string[] }
   recommendations: StrategyRecommendation[]
   candidate_pool_size: number
   limitations: string[]
@@ -1508,6 +1508,28 @@ function StrategyReportView({ report, deck }: { report: StrategyReport; deck: De
           <h2>Descubrimiento de combos</h2>
           <p>Inicios detectados: {report.combo_discovery.starter_count}. Se muestran secuencias de dos o más acciones enlazadas.</p>
         </div>
+
+        {report.combo_discovery.strategic_routes?.routes.map((route) => (
+          <article className="strategy-observation" key={route.id}>
+            <strong>{route.title}</strong><p>{route.validation}</p>
+            <p><strong>Cartas principales:</strong> {route.cards.map((card) => card.name).join(' · ')}</p>
+            <p><strong>Cuerpos compatibles:</strong> {route.supporting_cards.map((card) => card.name).join(' · ')}</p>
+            <p><strong>Destinos Extra Deck:</strong> {route.extra_deck_targets.map((card) => card.name).join(' · ')}</p>
+            <details className="strategy-evidence-details"><summary>Requisitos y evidencia</summary>
+              <ul>{route.requirements.map((item) => <li key={item}>{item}</li>)}</ul>
+              {route.missing_conditions.map((item) => <p key={item}>{item}</p>)}
+              {Object.entries(route.evidence).map(([key, value]) => <p key={key}>{key}: {value}</p>)}
+            </details>
+          </article>
+        ))}
+        {report.combo_discovery.strategic_routes?.type_conversion_synergies.map((item) => (
+          <article className="strategy-observation" key={item.card.ygopro_id}>
+            <strong>{item.card.name}: conversión de Tipo y ATK</strong><p>{item.strategic_note}</p>
+            <p>Máquinas en el Main: {item.deck_machine_cards.map((card) => card.name).join(' · ')}</p>
+            <p>{item.evidence.join(' · ')}</p>
+            {item.limitations.map((limitation) => <small key={limitation}>{limitation}</small>)}
+          </article>
+        ))}
         {report.combo_discovery.functional_link_candidates?.length ? (
           <div className="strategy-observations">
             <h3>Enlaces funcionales candidatos</h3>

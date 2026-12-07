@@ -659,6 +659,145 @@ def analyze_resource_profiles(lines):
     }
 
 
+
+RESOURCE_COMPATIBILITY = {
+    "graveyard_card": {"graveyard_card"},
+    "hand_card": {"hand_card"},
+    "hand_monster": {"hand_monster"},
+    "monster_on_field": {"monster_on_field"},
+}
+
+
+def analyze_functional_synergy(lines, engine_analysis, resource_analysis):
+    """Connect explicit resource providers and consumers across deck packages.
+
+    A match is a functional-support candidate, not a proven combo. We require
+    distinct cards, distinct package labels, and a compatible resource class.
+    """
+    package_map = engine_analysis.get("_card_engine_map", {})
+    profiles = resource_analysis.get("profiles", [])
+    providers = []
+    consumers = []
+    for profile in profiles:
+        card_id = profile["card"]["ygopro_id"]
+        package = package_map.get(card_id, "Soporte genérico")
+        for signal in profile["signals"]:
+            record = {
+                "card": profile["card"],
+                "package": package,
+                "quantity": profile["quantity"],
+                "signal": signal,
+            }
+            if signal["kind"].startswith("provides_"):
+                providers.append(record)
+            elif signal["kind"].startswith("consumes_"):
+                consumers.append(record)
+
+    relations = []
+    seen = set()
+    for consumer in consumers:
+        expected = consumer["signal"]["resource"]
+        for provider in providers:
+            provided = provider["signal"]["resource"]
+            if expected not in RESOURCE_COMPATIBILITY or provided not in RESOURCE_COMPATIBILITY[expected]:
+                continue
+            consumer_id = consumer["card"]["ygopro_id"]
+            provider_id = provider["card"]["ygopro_id"]
+            if consumer_id == provider_id or consumer["package"] == provider["package"]:
+                continue
+            key = (provider_id, consumer_id, expected, provider["package"], consumer["package"])
+            if key in seen:
+                continue
+            seen.add(key)
+            relations.append({
+                "relation_type": "functional_support_candidate",
+                "classification": "support",
+                "source_package": provider["package"],
+                "target_package": consumer["package"],
+                "provider_card": provider["card"],
+                "consumer_card": consumer["card"],
+                "resource": expected,
+                "provider_operation": provider["signal"]["operation"],
+                "consumer_operation": consumer["signal"]["operation"],
+                "provider_evidence": provider["signal"]["evidence"],
+                "consumer_evidence": consumer["signal"]["evidence"],
+                "provider_quantity": provider["quantity"],
+                "consumer_quantity": consumer["quantity"],
+                "confidence": "explicit_resource_class_match",
+                "assessment": "candidate_support_not_execution_proof",
+                "limitations": [
+                    "No se ha comprobado que el recurso producido sea elegible para el efecto consumidor.",
+                    "No se ha comprobado que ambas cartas estén disponibles en el mismo turno o estado.",
+                    "No se han validado costes, restricciones, timing, cantidades ni OPT/HOPT.",
+                ],
+            })
+
+    package_pairs = {}
+    for package in engine_analysis.get("package_candidates", []):
+        package_pairs[package["name"]] = package["name"]
+    pair_names = sorted(package_pairs)
+    observed_pairs = {
+        tuple(sorted((item["source_package"], item["target_package"])))
+        for item in relations
+    }
+    pair_assessments = []
+    for index, first in enumerate(pair_names):
+        for second in pair_names[index + 1:]:
+            pair = tuple(sorted((first, second)))
+            matched = pair in observed_pairs
+            pair_assessments.append({
+                "package_a": first,
+                "package_b": second,
+                "classification": "support_candidate_observed" if matched else "not_assessed",
+                "assessment": (
+                    "Existe al menos una coincidencia explícita de producción/consumo."
+                    if matched else
+                    "No se encontró una relación cubierta por los patrones actuales; no equivale a incompatibilidad."
+                ),
+            })
+
+    return {
+        "relations": relations[:200],
+        "relation_count": len(relations),
+        "package_assessments": pair_assessments[:100],
+        "status": "functional_support_candidates_found" if relations else "no_supported_functional_matches",
+        "method": "cross_package_explicit_resource_provider_consumer_v1",
+        "limitations": [
+            "Solo se clasifican como apoyo las coincidencias entre clases de recursos explícitas y compatibles.",
+            "Las relaciones son candidatos funcionales, no combos confirmados ni puntuaciones de sinergia.",
+            "La dependencia se limita a requisitos de recursos reconocidos; no se infieren dependencias por compartir tipo, atributo, raza o arquetipo.",
+            "Interferencia, complementariedad táctica y coexistencia requieren interpretar restricciones, condiciones y estados de juego; no se deducen de la ausencia de coincidencias.",
+            "Los pares sin relación detectada quedan sin evaluar, nunca se etiquetan como incompatibles.",
+        ],
+    }
+
+
+def annotate_combo_functional_evidence(combo_analysis, functional_analysis):
+    """Attach independent resource evidence to candidate lines without inventing edges."""
+    relations = functional_analysis.get("relations", [])
+    for line in combo_analysis.get("lines", []):
+        line_ids = {card.get("ygopro_id") for card in line.get("cards", [])}
+        supporting = [
+            relation for relation in relations
+            if relation["provider_card"]["ygopro_id"] in line_ids
+            or relation["consumer_card"]["ygopro_id"] in line_ids
+        ]
+        line["functional_support_evidence"] = supporting[:10]
+        line["functional_support_status"] = (
+            "related_resource_evidence_present" if supporting else "not_established"
+        )
+        line["validation"] = (
+            line.get("validation", "") +
+            (" Hay evidencia adicional de recursos entre paquetes, pero no se ha demostrado que forme parte ejecutable de esta secuencia."
+             if supporting else "")
+        )
+    combo_analysis["functional_evidence_method"] = "annotate_existing_textual_paths_without_adding_unverified_edges"
+    combo_analysis.setdefault("limitations", []).append(
+        "La evidencia funcional se muestra junto a líneas textuales existentes; todavía no crea pasos ejecutables ni sustituye la validación de costes y estados."
+    )
+    return combo_analysis
+
+
 def analyze_deck_engines(lines):
     """Identify archetype packages conservatively; metadata alone never proves an engine."""
     main_lines = [line for line in lines if line.card and line.section == "main"]

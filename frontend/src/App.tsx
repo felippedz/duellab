@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import './App.css'
 
@@ -1032,10 +1032,28 @@ function App() {
 }
 
 function CardThumbnail({ card, size = 'medium' }: { card: Card; size?: 'small' | 'medium' | 'large' }) {
-  const image = card.image_small_url || card.image_url
+  const imageCandidates = [...new Set([
+    card.image_small_url,
+    card.image_url,
+    `https://images.ygoprodeck.com/images/cards/${card.ygopro_id}.jpg`,
+  ].filter((url): url is string => Boolean(url)))]
+  const [imageIndex, setImageIndex] = useState(0)
+
+  useEffect(() => {
+    setImageIndex(0)
+  }, [card.ygopro_id, card.image_small_url, card.image_url])
+
+  const image = imageCandidates[imageIndex]
   return (
     <span className={`combo-card-thumb ${size}`} title={card.name}>
-      {image ? <img src={image} alt={card.name} loading="lazy" /> : <span className="combo-card-placeholder" aria-label={card.name}>✦</span>}
+      {image ? (
+        <img
+          src={image}
+          alt={card.name}
+          loading="lazy"
+          onError={() => setImageIndex((current) => current + 1)}
+        />
+      ) : <span className="combo-card-placeholder" aria-label={card.name}>✦</span>}
     </span>
   )
 }
@@ -1168,7 +1186,10 @@ function StrategyReportView({ report, deck }: { report: StrategyReport; deck: De
           <div className="strategy-observations">
             {report.card_relationships.relationships.map((relation, index) => (
               <article className="strategy-observation" key={`${relation.source.ygopro_id}-${relation.target.ygopro_id}-${index}`}>
-                <strong>{relation.source.name} → {relation.target.name}</strong>
+                <div className="combo-card-strip">
+                  <span className="combo-hand-card"><CardThumbnail card={relation.source} size="small" /><small>{relation.source.name}</small></span>
+                  <span className="combo-hand-card"><CardThumbnail card={relation.target} size="small" /><small>{relation.target.name}</small></span>
+                </div>
                 <p>{relation.relation_types.length ? relation.relation_types.map((type) => relationLabels[type] || type).join(' · ') : 'Referencia directa sin acción confirmada'}{relation.zone_transfers?.length ? ` · ${relation.zone_transfers.map((transfer) => zoneTransferLabels[transfer] || transfer).join(' · ')}` : ''}</p>
                 {relation.reference_kind === 'archetype' && <small>Referencia inferida por arquetipo; confianza menor que una mención literal del nombre.</small>}
                 <details className="strategy-evidence-details">
@@ -1197,13 +1218,13 @@ function StrategyReportView({ report, deck }: { report: StrategyReport; deck: De
               <article className="strategy-observation" key={line.cards.map(card => card.ygopro_id).join('-') + '-' + index}>
                 <div className="combo-visual-line" aria-label={line.cards.map(card => card.name).join(' seguido de ')}>
                   {line.cards.map((card, cardIndex) => (
-                    <React.Fragment key={card.ygopro_id}>
+                    <Fragment key={card.ygopro_id}>
                       <div className="combo-visual-item">
                         <CardThumbnail card={card} size="medium" />
                         <span>{card.name}</span>
                       </div>
                       {cardIndex < line.cards.length - 1 && <span className="combo-visual-arrow" aria-hidden="true">→</span>}
-                    </React.Fragment>
+                    </Fragment>
                   ))}
                 </div>
                 <p>{line.step_count} pasos · Candidato textual (no confirmado)</p>
@@ -1332,7 +1353,11 @@ function StrategyReportView({ report, deck }: { report: StrategyReport; deck: De
             <div className="strategy-section-heading"><span className="eyebrow">CANDIDATAS LOCALES: {report.candidate_pool_size}</span><h2>Recomendaciones hipotéticas</h2></div>
             {report.recommendations.length ? <div className="strategy-recommendations">{report.recommendations.map((recommendation, index) => (
               <article className="strategy-recommendation" key={`${recommendation.card.ygopro_id}-${index}`}>
-                <div className="strategy-recommendation-heading"><div><span className="strategy-category">{categoryLabel(recommendation.category)}</span><h3>{recommendation.card.name}</h3><small>{recommendation.role} · sugerencia de {recommendation.quantity} copia(s)</small></div>{recommendation.card.points !== undefined && <span className="strategy-card-points">{recommendation.card.points ?? '—'} pts</span>}</div>
+                <div className="strategy-recommendation-heading">
+                  <CardThumbnail card={recommendation.card} size="medium" />
+                  <div><span className="strategy-category">{categoryLabel(recommendation.category)}</span><h3>{recommendation.card.name}</h3><small>{recommendation.role} · sugerencia de {recommendation.quantity} copia(s)</small></div>
+                  {recommendation.card.points !== undefined && <span className="strategy-card-points">{recommendation.card.points ?? '—'} pts</span>}
+                </div>
                 <p>{recommendation.reason}</p><p><strong>Sinergia:</strong> {recommendation.synergy}</p><p><strong>Beneficio esperado:</strong> {recommendation.expected_benefit}</p><p><strong>Desventaja:</strong> {recommendation.disadvantages}</p>
                 {recommendation.replace_card && <p><strong>Posible reemplazo:</strong> {recommendation.remove_quantity} × {recommendation.replace_card.name}</p>}
                 <div className={`strategy-projection ${recommendation.main_size_status === 'outside_limits' || recommendation.point_budget_status === 'over_budget' ? 'warning' : ''}`}>
@@ -1355,7 +1380,17 @@ function StrategyObservationSection({ title, items, empty }: { title: string; it
     <section className="panel strategy-section">
       <div className="strategy-section-heading"><span className="eyebrow">BASADO EN CARTAS DEL DECK</span><h2>{title}</h2></div>
       {items.length ? <div className="strategy-observations">{items.map((item, index) => (
-        <div className="strategy-observation" key={`${item.title}-${index}`}><strong>{item.title}</strong><p>{item.detail}</p>{item.evidence?.length ? <small>Evidencia: {item.evidence.map((card) => card.name).join(', ')}</small> : null}</div>
+        <div className="strategy-observation" key={`${item.title}-${index}`}>
+          <div className="combo-card-strip">
+            {item.evidence?.map((card) => (
+              <span className="combo-hand-card" key={card.ygopro_id}>
+                <CardThumbnail card={card} size="small" />
+                <small>{card.name}</small>
+              </span>
+            ))}
+          </div>
+          <strong>{item.title}</strong><p>{item.detail}</p>
+        </div>
       ))}</div> : <p className="strategy-empty">{empty}</p>}
     </section>
   )

@@ -610,29 +610,124 @@ RESOURCE_SIGNAL_PATTERNS = (
 )
 
 
-def analyze_resource_profiles(lines):
-    """Extract explicit resource production/consumption clues per card.
+def _resource_selector(evidence, card, cards_by_name, role):
+    """Describe the actual card(s) moved, separately from the zone movement."""
+    text = evidence or ""
+    selector = {
+        "scope": "external_resource",
+        "card_name": None,
+        "archetype": None,
+        "category": None,
+        "resolved_card": None,
+        "certainty": "unknown",
+    }
+    if role == "consumer" and re.search(r"\bthis card\b", text, re.I):
+        selector.update({
+            "scope": "self_only",
+            "card_name": card.name,
+            "archetype": getattr(card, "archetype", "") or None,
+            "category": getattr(card, "category", "") or None,
+            "resolved_card": card_summary(card),
+            "certainty": "resolved_self",
+        })
+        return selector
 
-    This is an inventory of text evidence, not a claim that two cards form a
-    functional combo. Matching providers to consumers is a later validation step.
-    """
+    quoted = re.search(r"""["“]([^"”]+)["”]""", text)
+    if quoted:
+        value = quoted.group(1).strip()
+        normalized = value.casefold()
+        selector["archetype"] = value
+        selector["certainty"] = "explicit_archetype"
+        resolved = cards_by_name.get(normalized)
+        if resolved:
+            selector.update({
+                "card_name": resolved.name,
+                "archetype": getattr(resolved, "archetype", "") or value,
+                "category": getattr(resolved, "category", "") or None,
+                "resolved_card": card_summary(resolved),
+                "certainty": "resolved_named_card",
+            })
+        else:
+            # Quoted names that do not resolve to a card in the current build
+            # are treated as archetype/card selectors, never as a known card.
+            selector["category"] = (
+                "monster" if re.search(r"\bmonster\b", text, re.I)
+                else "spell" if re.search(r"\bspell\b", text, re.I)
+                else "trap" if re.search(r"\btrap\b", text, re.I)
+                else None
+            )
+        return selector
+
+    # "Send this card" is a known resource: the card carrying the effect.
+    if re.search(r"\bthis card\b", text, re.I) and role == "provider":
+        selector.update({
+            "card_name": card.name,
+            "archetype": getattr(card, "archetype", "") or None,
+            "category": getattr(card, "category", "") or None,
+            "resolved_card": card_summary(card),
+            "certainty": "resolved_self",
+        })
+        return selector
+
+    if re.search(r"\bmonster\b", text, re.I):
+        selector["category"] = "monster"
+        selector["certainty"] = "category_only"
+    elif re.search(r"\bspell\b", text, re.I):
+        selector["category"] = "spell"
+        selector["certainty"] = "category_only"
+    elif re.search(r"\btrap\b", text, re.I):
+        selector["category"] = "trap"
+        selector["certainty"] = "category_only"
+    return selector
+
+
+def _resource_subject_is_eligible(provider_selector, consumer_selector):
+    """Return eligible / ineligible / unverified from explicit selector evidence."""
+    if consumer_selector.get("scope") == "self_only":
+        return "ineligible", ["consumer_uses_its_own_card"]
+    required_archetype = consumer_selector.get("archetype")
+    provided_archetype = provider_selector.get("archetype")
+    if required_archetype:
+        if not provided_archetype:
+            return "unverified", ["provider_archetype_unknown"]
+        if provided_archetype.casefold() != required_archetype.casefold():
+            return "ineligible", ["archetype_mismatch"]
+    required_category = consumer_selector.get("category")
+    provided_category = provider_selector.get("category")
+    if required_category:
+        if not provided_category:
+            return "unverified", ["provider_category_unknown"]
+        if provided_category.casefold() != required_category.casefold():
+            return "ineligible", ["category_mismatch"]
+    if provider_selector.get("certainty") == "unknown":
+        return "unverified", ["provider_resource_subject_unknown"]
+    return "eligible", ["all_detected_selector_filters_match"]
+
+
+def analyze_resource_profiles(lines):
+    """Extract resource movement and the identity/filter of the moved card."""
+    active = [
+        line for line in lines
+        if line.card and line.section in {"main", "extra"}
+    ]
+    cards_by_name = {line.card.name.casefold(): line.card for line in active}
     profiles = []
     resource_counts = Counter()
     seen_cards = set()
-    for line in lines:
+    for line in active:
         card = line.card
-        if not card or line.section not in {"main", "extra"}:
-            continue
         effect = card.description or ""
         signals = []
         for kind, resource, operation, pattern in RESOURCE_SIGNAL_PATTERNS:
             for match in pattern.finditer(effect):
                 evidence = re.sub(r"\s+", " ", match.group(0)).strip(" .;")[:240]
+                role = "provider" if kind.startswith("provides_") else "consumer"
                 item = {
                     "kind": kind,
                     "resource": resource,
                     "operation": operation,
                     "evidence": evidence,
+                    "subject": _resource_selector(evidence, card, cards_by_name, role),
                 }
                 if item not in signals:
                     signals.append(item)
@@ -646,7 +741,7 @@ def analyze_resource_profiles(lines):
             "section": line.section,
             "quantity": line.quantity,
             "signals": signals,
-            "assessment": "explicit_resource_text_only",
+            "assessment": "explicit_resource_text_with_subject_selector",
         })
 
     return {
@@ -654,13 +749,13 @@ def analyze_resource_profiles(lines):
         "profile_count": len(profiles),
         "classified_cards": len(seen_cards),
         "resource_counts": dict(resource_counts.most_common()),
-        "method": "explicit_zone_resource_patterns_v1",
+        "method": "explicit_zone_resource_patterns_with_subject_validation_v2",
         "status": "resource_signals_found" if profiles else "no_supported_resource_signals",
         "limitations": [
-            "Solo se registran movimientos y requisitos explícitos reconocidos por patrones conservadores.",
-            "Un proveedor y un consumidor del mismo recurso no forman automáticamente una sinergia: faltan elegibilidad, timing, costes, cantidades y disponibilidad.",
-            "No se enlazan todavía cartas entre sí ni se generan combos a partir de estos indicios; eso corresponde a la siguiente subfase.",
-            "No se interpretan por completo efectos opcionales, restricciones, condiciones, OPT/HOPT, rulings ni redacciones no contempladas.",
+            "Los movimientos de zona y la identidad/filtros del recurso se extraen por separado.",
+            "Los selectores no cubiertos por patrones quedan como desconocidos; no se presumen elegibles.",
+            "La coincidencia de recurso no demuestra disponibilidad simultánea, timing, costes ni legalidad.",
+            "No se interpretan por completo efectos opcionales, restricciones, OPT/HOPT ni rulings.",
         ],
     }
 
@@ -750,6 +845,7 @@ def analyze_functional_synergy(lines, engine_analysis, resource_analysis, struct
                 consumers.append(record)
 
     relations = []
+    eligibility_reviews = []
     seen = set()
     for consumer in consumers:
         expected = consumer["signal"]["resource"]
@@ -760,6 +856,24 @@ def analyze_functional_synergy(lines, engine_analysis, resource_analysis, struct
             consumer_id = consumer["card"]["ygopro_id"]
             provider_id = provider["card"]["ygopro_id"]
             if consumer_id == provider_id or consumer["package"] == provider["package"]:
+                continue
+            eligibility, eligibility_evidence = _resource_subject_is_eligible(
+                provider["signal"].get("subject", {}),
+                consumer["signal"].get("subject", {}),
+            )
+            review = {
+                "provider_card": provider["card"],
+                "consumer_card": consumer["card"],
+                "provider_package": provider["package"],
+                "consumer_package": consumer["package"],
+                "resource": expected,
+                "eligibility": eligibility,
+                "evidence": eligibility_evidence,
+                "provider_subject": provider["signal"].get("subject", {}),
+                "consumer_subject": consumer["signal"].get("subject", {}),
+            }
+            if eligibility != "eligible":
+                eligibility_reviews.append(review)
                 continue
             key = (provider_id, consumer_id, expected, provider["package"], consumer["package"])
             if key in seen:
@@ -777,14 +891,17 @@ def analyze_functional_synergy(lines, engine_analysis, resource_analysis, struct
                 "consumer_operation": consumer["signal"]["operation"],
                 "provider_evidence": provider["signal"]["evidence"],
                 "consumer_evidence": consumer["signal"]["evidence"],
+                "provider_subject": provider["signal"].get("subject", {}),
+                "consumer_subject": consumer["signal"].get("subject", {}),
+                "eligibility_status": "eligible_for_detected_filters",
+                "eligibility_evidence": eligibility_evidence,
                 "provider_quantity": provider["quantity"],
                 "consumer_quantity": consumer["quantity"],
-                "confidence": "explicit_resource_class_match",
+                "confidence": "explicit_resource_and_subject_filter_match",
                 "assessment": "candidate_support_not_execution_proof",
                 "limitations": [
-                    "No se ha comprobado que el recurso producido sea elegible para el efecto consumidor.",
-                    "No se ha comprobado que ambas cartas estén disponibles en el mismo turno o estado.",
-                    "No se han validado costes, restricciones, timing, cantidades ni OPT/HOPT.",
+                    "La elegibilidad solo cubre los filtros textuales reconocidos.",
+                    "No se ha comprobado disponibilidad simultánea, timing, costes, cantidades ni OPT/HOPT.",
                 ],
             })
 
@@ -873,14 +990,19 @@ def analyze_functional_synergy(lines, engine_analysis, resource_analysis, struct
     return {
         "relations": relations[:200],
         "interference_candidates": interference,
+        "eligibility_reviews": eligibility_reviews[:200],
+        "eligibility_review_count": len(eligibility_reviews),
+        "ineligible_resource_match_count": sum(1 for item in eligibility_reviews if item["eligibility"] == "ineligible"),
+        "unverified_resource_match_count": sum(1 for item in eligibility_reviews if item["eligibility"] == "unverified"),
         "relation_count": len(relations),
         "interference_candidate_count": len(interference),
         "classification_counts": dict(classification_counts),
         "package_assessments": pair_assessments[:100],
         "status": "functional_relations_found" if relations or interference else "no_supported_functional_matches",
-        "method": "cross_package_explicit_resource_provider_consumer_v1",
+        "method": "cross_package_resource_and_subject_eligibility_v2",
         "limitations": [
-            "Solo se clasifican como apoyo las coincidencias entre clases de recursos explícitas y compatibles.",
+            "Solo se clasifican como apoyo las coincidencias de recurso cuyos filtros de elegibilidad detectados también coinciden.",
+            "Las coincidencias no elegibles o no verificables se registran en eligibility_reviews y no se presentan como apoyo funcional.",
             "Las relaciones son candidatos funcionales, no combos confirmados ni puntuaciones de sinergia.",
             "La dependencia se limita a requisitos de recursos reconocidos y filtros estructurales explícitos; no se infieren dependencias por compartir tipo, atributo, raza o arquetipo.",
             "La complementariedad solo se etiqueta cuando existe apoyo funcional explícito en ambas direcciones. La interferencia solo se marca ante restricciones amplias de Invocación Especial sin excepción reconocida; sigue siendo candidata.",
@@ -925,6 +1047,7 @@ def annotate_combo_functional_evidence(combo_analysis, functional_analysis):
             "assessment": "two_card_resource_link_candidate_not_executable_combo",
         }
         for relation in relations[:100]
+        if relation.get("eligibility_status") == "eligible_for_detected_filters"
     ]
     combo_analysis["functional_evidence_method"] = (
         "resource_provider_consumer_candidates_separate_from_executable_paths"

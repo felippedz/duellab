@@ -649,7 +649,7 @@ def analyze_package_relationships(engine_analysis, relationship_analysis):
 ATTRIBUTE_NAMES = ("DARK", "DIVINE", "EARTH", "FIRE", "LIGHT", "WATER", "WIND")
 ATTRIBUTE_REVEAL_PATTERN = re.compile(
     r"\breveal\s+(?:1|one|a|an)\s+(?:other\s+)?monster\s+in\s+your\s+hand"
-    r".{0,180}?\bwith\s+(?:the\s+)?(same|different)\s+attribute\s+(?:as|from)\s+this\s+card\b",
+    r".{0,180}?\bwith\s+(?:(?:the|a|an)\s+)?(same|different)\s+attribute\s+(?:as|from)\s+this\s+card\b",
     re.I,
 )
 

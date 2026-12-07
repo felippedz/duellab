@@ -668,7 +668,7 @@ RESOURCE_COMPATIBILITY = {
 }
 
 
-def analyze_functional_synergy(lines, engine_analysis, resource_analysis):
+def analyze_functional_synergy(lines, engine_analysis, resource_analysis, structural_analysis=None):
     """Connect explicit resource providers and consumers across deck packages.
 
     A match is a functional-support candidate, not a proven combo. We require
@@ -732,6 +732,44 @@ def analyze_functional_synergy(lines, engine_analysis, resource_analysis):
                 ],
             })
 
+    # Explicit structural requirements (currently Attribute hand reveals) are
+    # represented as dependencies, not generic resource matches.
+    for match in (structural_analysis or {}).get("matches", []):
+        relations.append({
+            "relation_type": "structural_dependency_candidate",
+            "classification": "dependency",
+            "source_package": match["supporting_package"],
+            "target_package": match["source_package"],
+            "provider_card": match["supporting_card"],
+            "consumer_card": match["source_card"],
+            "resource": "hand_monster_attribute",
+            "provider_operation": "can_satisfy_reveal_filter",
+            "consumer_operation": match["requirement"],
+            "provider_evidence": f"Attribute {match['matching_attribute']}",
+            "consumer_evidence": match["evidence"],
+            "provider_quantity": match["copy_count"],
+            "consumer_quantity": 1,
+            "confidence": match["confidence"],
+            "assessment": "structural_dependency_candidate_not_activation_proof",
+            "limitations": [
+                "La carta proveedora debe estar en la mano cuando se active el efecto.",
+                "No se ha comprobado que la carta fuente pueda activar el efecto en el estado real del juego.",
+            ],
+        })
+
+    # Reciprocal, independently evidenced support is a complementarity candidate.
+    directional = {
+        (item["source_package"], item["target_package"])
+        for item in relations
+        if item["classification"] == "support"
+    }
+    for item in relations:
+        if item["classification"] == "support" and (
+            item["target_package"], item["source_package"]
+        ) in directional:
+            item["classification"] = "complementarity_candidate"
+            item["relation_type"] = "reciprocal_functional_support_candidate"
+
     package_pairs = {}
     for package in engine_analysis.get("package_candidates", []):
         package_pairs[package["name"]] = package["name"]
@@ -765,8 +803,8 @@ def analyze_functional_synergy(lines, engine_analysis, resource_analysis):
         "limitations": [
             "Solo se clasifican como apoyo las coincidencias entre clases de recursos explícitas y compatibles.",
             "Las relaciones son candidatos funcionales, no combos confirmados ni puntuaciones de sinergia.",
-            "La dependencia se limita a requisitos de recursos reconocidos; no se infieren dependencias por compartir tipo, atributo, raza o arquetipo.",
-            "Interferencia, complementariedad táctica y coexistencia requieren interpretar restricciones, condiciones y estados de juego; no se deducen de la ausencia de coincidencias.",
+            "La dependencia se limita a requisitos de recursos reconocidos y filtros estructurales explícitos; no se infieren dependencias por compartir tipo, atributo, raza o arquetipo.",
+            "La complementariedad solo se etiqueta cuando existe apoyo funcional explícito en ambas direcciones. Interferencia y coexistencia táctica aún requieren interpretar restricciones y estados de juego.",
             "Los pares sin relación detectada quedan sin evaluar, nunca se etiquetan como incompatibles.",
         ],
     }

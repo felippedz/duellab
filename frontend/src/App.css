@@ -2495,3 +2495,44 @@
 .combo-step-heading > span:nth-child(2) {
   font-weight: 600;
 }
+
+
+/* Compact strategic report: evidence is available on demand. */
+.strategy-role-list { display: grid; gap: 8px; }
+.strategy-role-item,
+.strategy-inferred-relations {
+  border: 1px solid #e5e8e5;
+  border-radius: 12px;
+  background: #fff;
+}
+.strategy-role-item > summary,
+.strategy-inferred-relations > summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  padding: 12px 14px;
+  cursor: pointer;
+  list-style: none;
+}
+.strategy-role-item > summary::-webkit-details-marker,
+.strategy-inferred-relations > summary::-webkit-details-marker { display: none; }
+.strategy-role-name { min-width: 150px; font-weight: 700; }
+.strategy-role-tags { display: flex; flex: 1; flex-wrap: wrap; gap: 5px; }
+.strategy-role-tag {
+  padding: 3px 8px;
+  border-radius: 999px;
+  color: #46533d;
+  background: #edf3e7;
+  font-size: 11px;
+  font-weight: 600;
+}
+.strategy-role-item > summary > small { color: #737c78; }
+.strategy-role-detail { padding: 0 14px 12px; color: #59625e; font-size: 13px; }
+.strategy-role-detail p { margin: 7px 0 0; }
+.strategy-role-card { display: flex; align-items: center; gap: 9px; }
+.strategy-relation-pair { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
+.strategy-relation-pair span { color: #8b948e; }
+.strategy-inferred-relations { margin-top: 12px; padding: 0 12px 12px; }
+.strategy-inferred-relations > summary { font-weight: 650; }
+.strategy-muted { margin: 0 14px 10px; color: #737c78; font-size: 12px; }

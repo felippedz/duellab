@@ -256,6 +256,7 @@ function normalizeStrategyReport(report: StrategyReport): StrategyReport {
     combo_discovery: (() => {
       const combo = (report as StrategyReport & { combo_discovery?: Partial<StrategyReport['combo_discovery']> }).combo_discovery
       return {
+        strategic_routes: combo?.strategic_routes ?? undefined,
         functional_link_candidates: Array.isArray(combo?.functional_link_candidates) ? combo.functional_link_candidates : [],
         lines: Array.isArray(combo?.lines) ? combo.lines : [],
         candidate_line_count: combo?.candidate_line_count ?? 0,
@@ -1509,6 +1510,7 @@ function StrategyReportView({ report, deck }: { report: StrategyReport; deck: De
           <p>Inicios detectados: {report.combo_discovery.starter_count}. Se muestran secuencias de dos o más acciones enlazadas.</p>
         </div>
 
+        {(report.combo_discovery.strategic_routes?.route_count || report.combo_discovery.strategic_routes?.type_conversion_count) ? <h3>Rutas estratégicas reconocidas</h3> : null}
         {report.combo_discovery.strategic_routes?.routes.map((route) => (
           <article className="strategy-observation" key={route.id}>
             <strong>{route.title}</strong><p>{route.validation}</p>

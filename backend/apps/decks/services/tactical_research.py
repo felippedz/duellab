@@ -60,6 +60,10 @@ def build_tactical_query_plan(lines, format_name="genesys"):
         for card in route.get("cards", []) + route.get("supporting_cards", []):
             if isinstance(card, dict):
                 route_cards.append(card.get("name", ""))
+    for synergy in route_analysis.get("type_conversion_synergies", []):
+        card = synergy.get("card")
+        if isinstance(card, dict):
+            route_cards.append(card.get("name", ""))
     focus_terms = _clean_terms(engines + route_cards + top_cards, limit=6)
     if not focus_terms:
         return {
@@ -76,11 +80,11 @@ def build_tactical_query_plan(lines, format_name="genesys"):
     route_phrase = " ".join(f'"{term}"' for term in _clean_terms(route_cards, limit=3))
     base = route_phrase or engine_phrase or quoted
     queries = [
-        {"source": "reddit", "query": f'{base} (combo OR tech OR strategy OR ruling) site:reddit.com'},
-        {"source": "forums", "query": f'{base} (combo OR engine OR deck profile) Yu-Gi-Oh forum'},
-        {"source": "facebook", "query": f'{base} Yu-Gi-Oh tactics site:facebook.com'},
-        {"source": "youtube", "query": f'{base} combo deck profile gameplay Yu-Gi-Oh'},
-        {"source": "web", "query": f'{quoted} Yu-Gi-Oh {format_name} deck strategy combo'},
+        {"source": "reddit", "query": f'{base} (combo OR tech OR strategy OR ruling OR sinergia OR estrategia) site:reddit.com'},
+        {"source": "forums", "query": f'{base} (combo OR engine OR deck profile OR estrategia) Yu-Gi-Oh forum'},
+        {"source": "facebook", "query": f'{base} Yu-Gi-Oh tactics OR estrategia OR combo site:facebook.com'},
+        {"source": "youtube", "query": f'{base} combo deck profile gameplay estrategia tutorial Yu-Gi-Oh'},
+        {"source": "web", "query": f'{quoted} Yu-Gi-Oh {format_name} deck strategy combo estrategia sinergia'},
     ]
     if len(focus_terms) > 3:
         queries.append({

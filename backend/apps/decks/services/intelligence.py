@@ -1586,8 +1586,10 @@ def analyze_strategic_routes(lines):
                 "supporting_cards": [card_summary(line.card) for line in other_level4[:6] + high_machine[:6]],
                 "extra_deck_targets": [card_summary(line.card) for line in rank_targets[:10]],
                 "requirements": [
-                    "Urgent Schedule debe resolver y encontrar un Máquina de Nivel 4 o menor y otro de Nivel 5 o mayor.",
+                    "Urgent Schedule solo puede activarse si el adversario controla más monstruos que tú.",
+                    "Urgent Schedule debe resolver y encontrar un Máquina de Nivel 4 o menor y otro de Nivel 5 o mayor; para Number 27, el primero debe ser exactamente Nivel 4.",
                     "Se necesita otro monstruo de Nivel 4 para completar los dos materiales de Number 27; ese segundo cuerpo no tiene que ser Máquina.",
+                    "Después de resolver Urgent Schedule, solo puedes Invocar de Modo Especial monstruos Máquina durante el resto de ese turno.",
                     "Number 27 debe poder atacar, destruir un monstruo del adversario en batalla y mandarlo al Cementerio.",
                     "Después, su efecto puede invocar un Xyz Máquina de Rango 10 o superior usando a Number 27 como material.",
                 ],

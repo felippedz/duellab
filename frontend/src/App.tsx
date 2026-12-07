@@ -156,7 +156,7 @@ type StrategyReport = {
   structural_compatibility_analysis?: StructuralCompatibilityAnalysis
   resource_profile_analysis?: ResourceProfileAnalysis
   functional_synergy_analysis?: FunctionalSynergyAnalysis
-  combo_discovery: { lines: Array<{ start_card: Card; end_card: Card; cards: Card[]; engine_path?: string[]; cross_engine?: boolean; steps: Array<{ from: Card; to: Card; actions: string[]; zone_transfers: string[]; evidence: string; requirements: Array<{ kind: string; value: string; evidence: string }>; potential_interruption_windows: Array<{ kind: string; note: string }>; assessment: string }>; step_count: number; confidence: string; validation: string }>; candidate_line_count: number; starter_count: number; max_steps: number; method: string; limitations: string[] }
+  combo_discovery: { functional_link_candidates?: Array<{ provider_card: Card; consumer_card: Card; provider_package: string; consumer_package: string; resource: string; classification: string; provider_evidence: string; consumer_evidence: string; confidence: string; assessment: string }>; lines: Array<{ start_card: Card; end_card: Card; cards: Card[]; engine_path?: string[]; cross_engine?: boolean; steps: Array<{ from: Card; to: Card; actions: string[]; zone_transfers: string[]; evidence: string; requirements: Array<{ kind: string; value: string; evidence: string }>; potential_interruption_windows: Array<{ kind: string; note: string }>; assessment: string }>; step_count: number; confidence: string; validation: string }>; candidate_line_count: number; starter_count: number; max_steps: number; method: string; limitations: string[] }
   recommendations: StrategyRecommendation[]
   candidate_pool_size: number
   limitations: string[]
@@ -1435,6 +1435,20 @@ function StrategyReportView({ report, deck }: { report: StrategyReport; deck: De
           <h2>Descubrimiento de combos</h2>
           <p>Inicios detectados: {report.combo_discovery.starter_count}. Se muestran secuencias de dos o más acciones enlazadas.</p>
         </div>
+        {report.combo_discovery.functional_link_candidates?.length ? (
+          <div className="strategy-observations">
+            <h3>Enlaces funcionales candidatos</h3>
+            <p className="strategy-muted">Relaciones de dos cartas detectadas por producción y consumo de recursos. Se muestran como conexiones potenciales, no como secuencias ejecutables.</p>
+            {report.combo_discovery.functional_link_candidates.slice(0, 20).map((candidate, index) => (
+              <article className="strategy-observation" key={`${candidate.provider_card.ygopro_id}-${candidate.consumer_card.ygopro_id}-${index}`}>
+                <div className="strategy-relation-pair"><strong>{candidate.provider_card.name}</strong><span>→</span><strong>{candidate.consumer_card.name}</strong></div>
+                <p>{candidate.provider_package} → {candidate.consumer_package} · recurso: {candidate.resource} · {candidate.classification}</p>
+                <details className="strategy-evidence-details"><summary>Ver requisitos y evidencia</summary><p><strong>Produce:</strong> {candidate.provider_evidence}</p><p><strong>Consume/requiere:</strong> {candidate.consumer_evidence}</p></details>
+                <p className="strategy-muted">No confirma disponibilidad, elegibilidad, timing ni resolución legal.</p>
+              </article>
+            ))}
+          </div>
+        ) : null}
         {report.combo_discovery.lines.length ? (
           <div className="strategy-observations">
             {report.combo_discovery.lines.map((line, index) => (

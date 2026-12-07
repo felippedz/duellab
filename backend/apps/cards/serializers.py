@@ -20,7 +20,7 @@ def card_summary(card, points=None, point_status=None):
     d = {"id": card.pk, "ygopro_id": card.ygopro_id, "name": card.name, "type": card.card_type,
          "category": card.category, "attribute": card.attribute, "race": card.race, "level": card.level,
          "atk": card.atk, "def": card.def_value, "archetype": card.archetype,
-         "image_small_url": card.image_small_url, "is_extra_deck": card.is_extra_deck}
+         "image_url": card.image_url, "image_small_url": card.image_small_url, "is_extra_deck": card.is_extra_deck}
     if point_status is not None:
         d["points"], d["point_status"] = points, point_status
     return d

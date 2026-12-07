@@ -890,6 +890,80 @@ def analyze_interference_candidates(lines, engine_analysis):
     return restrictions
 
 
+def _assess_resource_availability(lines, provider_signal, consumer_signal):
+    """Check whether the provider's selected resource exists in its source zone.
+
+    This is a deck-composition check only. It does not assume an effect can be
+    activated or that the required game state has been reached.
+    """
+    operation = provider_signal.get("operation")
+    source_zone = {
+        "deck_to_hand": "deck", "deck_to_gy": "deck",
+        "hand_to_gy": "hand", "hand_to_field": "hand",
+        "gy_to_hand": "gy", "gy_to_field": "gy",
+    }.get(operation)
+    if source_zone is None:
+        return {"status": "unresolved", "source_zone": None, "eligible_card_count": None,
+                "eligible_cards": [], "detail": "El movimiento de origen no está cubierto."}
+
+    selector = provider_signal.get("subject") or {}
+    if selector.get("certainty") == "unknown":
+        return {"status": "unverified_selector", "source_zone": source_zone,
+                "eligible_card_count": None, "eligible_cards": [],
+                "detail": "No se reconoce la identidad ni los filtros del recurso que el proveedor movería."}
+
+    candidates = []
+    for line in lines:
+        if not line.card or line.section not in {"main", "extra"}:
+            continue
+        if source_zone == "deck" and line.section != "main":
+            continue
+        card = line.card
+        if selector.get("scope") == "self_only" or selector.get("certainty") in {"resolved_self", "resolved_named_card"}:
+            resolved = selector.get("resolved_card") or {}
+            if resolved.get("ygopro_id") and card.ygopro_id != resolved["ygopro_id"]:
+                continue
+            if not resolved.get("ygopro_id") and card.name.casefold() != (selector.get("card_name") or "").casefold():
+                continue
+        archetype = selector.get("archetype")
+        if archetype and (getattr(card, "archetype", "") or "").casefold() != archetype.casefold():
+            continue
+        category = selector.get("category")
+        card_category = (getattr(card, "category", "") or getattr(card, "card_type", "") or "").casefold()
+        if category and category.casefold() not in card_category:
+            continue
+        attribute = selector.get("attribute")
+        if attribute and (getattr(card, "attribute", "") or "").casefold() != attribute.casefold():
+            continue
+        race = selector.get("race")
+        if race and (getattr(card, "race", "") or "").casefold() != race.casefold():
+            continue
+        level = selector.get("level")
+        card_level = getattr(card, "level", None)
+        if isinstance(level, dict):
+            if card_level is None:
+                continue
+            if (level.get("exact") is not None and card_level != level["exact"]
+                    or level.get("max") is not None and card_level > level["max"]
+                    or level.get("min") is not None and card_level < level["min"]):
+                continue
+        candidates.append({"card": card_summary(card), "quantity": line.quantity})
+
+    count = sum(item["quantity"] for item in candidates)
+    if count <= 0:
+        return {"status": "no_matching_card_in_source_zone", "source_zone": source_zone,
+                "eligible_card_count": 0, "eligible_cards": [],
+                "detail": "La lista no contiene una carta que coincida con el selector en la zona de origen."}
+    if source_zone == "deck":
+        status, detail = "target_present_in_deck", "Hay objetivos elegibles en el Main Deck; no se valida la activación ni el resto de condiciones."
+    elif source_zone == "hand":
+        status, detail = "requires_starting_hand", "El recurso debe estar en la mano al resolver; su presencia en el deck no lo garantiza."
+    else:
+        status, detail = "requires_prior_graveyard_setup", "El recurso debe llegar al Cementerio antes de resolver el efecto."
+    return {"status": status, "source_zone": source_zone, "eligible_card_count": count,
+            "eligible_cards": candidates[:10], "detail": detail}
+
+
 def analyze_functional_synergy(lines, engine_analysis, resource_analysis, structural_analysis=None):
     """Connect explicit resource providers and consumers across deck packages.
 
@@ -966,6 +1040,9 @@ def analyze_functional_synergy(lines, engine_analysis, resource_analysis, struct
                 "consumer_subject": consumer["signal"].get("subject", {}),
                 "eligibility_status": "eligible_for_detected_filters",
                 "eligibility_evidence": eligibility_evidence,
+                "resource_availability": _assess_resource_availability(
+                    lines, provider["signal"], consumer["signal"]
+                ),
                 "provider_quantity": provider["quantity"],
                 "consumer_quantity": consumer["quantity"],
                 "confidence": "explicit_resource_and_subject_filter_match",

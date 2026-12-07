@@ -1197,11 +1197,13 @@ function StrategyReportView({ report, deck }: { report: StrategyReport; deck: De
               <article className="strategy-observation" key={line.cards.map(card => card.ygopro_id).join('-') + '-' + index}>
                 <div className="combo-visual-line" aria-label={line.cards.map(card => card.name).join(' seguido de ')}>
                   {line.cards.map((card, cardIndex) => (
-                    <div className="combo-visual-item" key={card.ygopro_id}>
-                      <CardThumbnail card={card} size="medium" />
-                      <span>{card.name}</span>
-                    </div>
-                    {cardIndex < line.cards.length - 1 && <span className="combo-visual-arrow" aria-hidden="true">→</span>}
+                    <React.Fragment key={card.ygopro_id}>
+                      <div className="combo-visual-item">
+                        <CardThumbnail card={card} size="medium" />
+                        <span>{card.name}</span>
+                      </div>
+                      {cardIndex < line.cards.length - 1 && <span className="combo-visual-arrow" aria-hidden="true">→</span>}
+                    </React.Fragment>
                   ))}
                 </div>
                 <p>{line.step_count} pasos · Candidato textual (no confirmado)</p>

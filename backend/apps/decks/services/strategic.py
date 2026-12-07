@@ -122,7 +122,7 @@ def _local_strategic_observations(lines, role_analysis, functional_analysis, com
         strengths.append({
             "title": "Apoyo funcional entre cartas",
             "detail": (
-                f"Se observaron {support_count} relaciones de apoyo con selectores funcionales concretos"
+                f"{'Se observó' if support_count == 1 else 'Se observaron'} {support_count} {'relación' if support_count == 1 else 'relaciones'} de apoyo con selectores funcionales concretos"
                 + (
                     f", incluidas {complementarity_count} clasificadas como complementariedad candidata"
                     if complementarity_count else ""

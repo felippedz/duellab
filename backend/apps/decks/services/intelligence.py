@@ -689,6 +689,8 @@ def _resource_subject_is_eligible(provider_selector, consumer_selector):
     provided_archetype = provider_selector.get("archetype")
     if required_archetype:
         if not provided_archetype:
+            if provider_selector.get("certainty") in {"resolved_self", "resolved_named_card"}:
+                return "ineligible", ["provider_card_not_in_required_archetype"]
             return "unverified", ["provider_archetype_unknown"]
         if provided_archetype.casefold() != required_archetype.casefold():
             return "ineligible", ["archetype_mismatch"]

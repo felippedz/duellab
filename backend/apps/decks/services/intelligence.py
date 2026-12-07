@@ -759,7 +759,12 @@ def _resource_subject_is_eligible(provider_selector, consumer_selector):
         provided_level = provider_selector.get("level")
         if provided_level is None:
             return "unverified", ["provider_level_unknown"]
-        if (required_level.get("exact") is not None and provided_level != required_level["exact"]
+        if isinstance(provided_level, dict):
+            # A provider-side filter is not the actual Level of a resolved card.
+            # Only identical explicit ranges are accepted in this conservative pass.
+            if provided_level != required_level:
+                return "unverified", ["provider_level_filter_not_equivalent"]
+        elif (required_level.get("exact") is not None and provided_level != required_level["exact"]
                 or required_level.get("max") is not None and provided_level > required_level["max"]
                 or required_level.get("min") is not None and provided_level < required_level["min"]):
             return "ineligible", ["level_mismatch"]

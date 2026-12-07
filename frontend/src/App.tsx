@@ -1130,7 +1130,7 @@ function App() {
                         </label>
                       ))}
                     </div>
-                    <div className="strategy-form-footer"><span>Fuentes, fechas y enlaces se conservan en cada resultado.</span><button className="button button-primary" type="submit" disabled={loadingResearch || !researchSources.length}>{loadingResearch ? 'Investigando…' : 'Investigar tácticas'} <span>↗</span></button></div>
+                    <div className="strategy-form-footer"><span>Cada resultado incluye fuente, fecha y enlace original.</span><button className="button button-primary" type="submit" disabled={loadingResearch || !researchSources.length}>{loadingResearch ? 'Investigando…' : 'Investigar tácticas'} <span>↗</span></button></div>
                   </form>
                   {researchResult && researchResult.deck.id === activeDeck.id && researchResult.deck.version === activeDeck.version.number && (
                     <div className="research-results">
@@ -1141,6 +1141,7 @@ function App() {
                         <div className="research-provider-status">
                           {Object.entries(researchResult.source_status).map(([source, state]) => <span className={state === 'ok' ? 'provider-ready' : 'provider-pending'} key={source}>{source}: {state}</span>)}
                         </div>
+                        <p className="research-focus">Proveedores: Brave Search {researchResult.providers.brave_search?.configured ? 'configurado' : 'sin configurar'} · YouTube Data API {researchResult.providers.youtube_data_api?.configured ? 'configurado' : 'sin configurar'}.</p>
                         {researchResult.query_plan.queries.map((item, index) => <div className="research-query" key={`${item.source}-${index}`}><strong>{item.source}</strong><span>{item.query}</span></div>)}
                       </section>
                       {researchResult.errors.map((error) => <div className="warning-box" key={error}><p>{error}</p></div>)}

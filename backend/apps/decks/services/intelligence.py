@@ -190,7 +190,7 @@ def _archetype_reference_is_action_target(clause, reference_start, action_name, 
     'Special Summon this card ... using 3 "Archetype" monsters'.
     """
     action = action_name.casefold()
-    prefix = clause[action_match.start():reference_start]
+    prefix = clause[action_match.start():reference_start].rstrip(" \"'")
     patterns = {
         "searches": r"^add\s+(?:(?:up to)\s+)?(?:(?:\d+|one|a|an)\s+)?$",
         "recovers": r"^(?:add|return)\s+(?:(?:up to)\s+)?(?:(?:\d+|one|a|an)\s+)?$",

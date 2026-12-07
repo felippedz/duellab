@@ -677,7 +677,7 @@ def _resource_selector(evidence, card, cards_by_name, role):
         if resolved:
             selector.update({
                 "card_name": resolved.name,
-                "archetype": getattr(resolved, "archetype", "") or value,
+                "archetype": getattr(resolved, "archetype", "") or None,
                 "category": getattr(resolved, "category", "") or None,
                 "resolved_card": card_summary(resolved),
                 "certainty": "resolved_named_card",

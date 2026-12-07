@@ -59,7 +59,7 @@ class TacticalResearchTests(SimpleTestCase):
         )
         self.assertEqual(result["result_count"], 1)
         self.assertEqual(result["results"][0]["source"], "forums")
-        self.assertIn("site:", result["results"][0]["query"])
+        self.assertIn("Yu-Gi-Oh forum", result["results"][0]["query"])
         self.assertEqual(result["results"][0]["validation_status"], "pending")
 
     @override_settings(TACTICAL_BRAVE_SEARCH_API_KEY="", TACTICAL_YOUTUBE_API_KEY="youtube-key")

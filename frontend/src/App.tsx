@@ -139,7 +139,7 @@ type StrategyReport = {
   role_assessments: StrategyObservation[]
   card_relationships: { relationships: CardRelationship[]; relationship_count: number; method: string; limitations: string[] }
   engine_analysis: EngineAnalysis
-  combo_discovery: { lines: Array<{ start_card: Card; end_card: Card; cards: Card[]; steps: Array<{ from: Card; to: Card; actions: string[]; zone_transfers: string[]; evidence: string; requirements: Array<{ kind: string; value: string; evidence: string }>; potential_interruption_windows: Array<{ kind: string; note: string }>; assessment: string }>; step_count: number; confidence: string; validation: string }>; candidate_line_count: number; starter_count: number; max_steps: number; method: string; limitations: string[] }
+  combo_discovery: { lines: Array<{ start_card: Card; end_card: Card; cards: Card[]; engine_path?: string[]; cross_engine?: boolean; steps: Array<{ from: Card; to: Card; actions: string[]; zone_transfers: string[]; evidence: string; requirements: Array<{ kind: string; value: string; evidence: string }>; potential_interruption_windows: Array<{ kind: string; note: string }>; assessment: string }>; step_count: number; confidence: string; validation: string }>; candidate_line_count: number; starter_count: number; max_steps: number; method: string; limitations: string[] }
   recommendations: StrategyRecommendation[]
   candidate_pool_size: number
   limitations: string[]

@@ -1559,6 +1559,10 @@ def analyze_strategic_routes(lines):
             if is_monster(line.card) and is_machine(line.card)
             and getattr(line.card, "level", None) == 4
         ]
+        other_level4 = [
+            line for line in main
+            if is_monster(line.card) and getattr(line.card, "level", None) == 4
+        ]
         high_machine = [
             line for line in main
             if is_monster(line.card) and is_machine(line.card)
@@ -1572,18 +1576,18 @@ def analyze_strategic_routes(lines):
         ]
         # Number 27 needs two Level 4 materials. Urgent Schedule supplies one
         # eligible low-level body; a second Level 4 body must be available separately.
-        if schedule_pattern and number_pattern and len(low_machine_level4) >= 2 and high_machine and rank_targets:
+        if schedule_pattern and number_pattern and low_machine_level4 and sum(line.quantity for line in other_level4) >= 2 and high_machine and rank_targets:
             route = {
                 "id": "urgent_schedule_number27_rank10",
                 "title": "Urgent Schedule → Number 27 → Xyz Máquina de Rango 10+",
                 "classification": "strategic_route_candidate",
                 "confidence": "effect_text_and_deck_composition_match",
                 "cards": [card_summary(urgent), card_summary(number_27)],
-                "supporting_cards": [card_summary(line.card) for line in low_machine_level4[:6] + high_machine[:6]],
+                "supporting_cards": [card_summary(line.card) for line in other_level4[:6] + high_machine[:6]],
                 "extra_deck_targets": [card_summary(line.card) for line in rank_targets[:10]],
                 "requirements": [
                     "Urgent Schedule debe resolver y encontrar un Máquina de Nivel 4 o menor y otro de Nivel 5 o mayor.",
-                    "Se necesita otro cuerpo Máquina de Nivel 4 para completar los dos materiales de Number 27.",
+                    "Se necesita otro monstruo de Nivel 4 para completar los dos materiales de Number 27; ese segundo cuerpo no tiene que ser Máquina.",
                     "Number 27 debe poder atacar, destruir un monstruo del adversario en batalla y mandarlo al Cementerio.",
                     "Después, su efecto puede invocar un Xyz Máquina de Rango 10 o superior usando a Number 27 como material.",
                 ],

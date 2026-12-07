@@ -292,11 +292,20 @@ def _archetype_reference_is_action_target(clause, reference_start, action_name, 
     """
     action = action_name.casefold()
     prefix = clause[action_match.start():reference_start].rstrip(" \"'")
+    modifiers = (
+        r"(?:(?:level\s+\d+(?:\s+or\s+(?:lower|higher))?)|"
+        r"DARK|DIVINE|EARTH|FIRE|LIGHT|WATER|WIND|"
+        r"Aqua|Beast(?:-Warrior)?|Cyberse|Dinosaur|Dragon|Fairy|Fiend|"
+        r"Fish|Insect|Machine|Plant|Psychic|Pyro|Reptile|Rock|"
+        r"Sea\s+Serpent|Spellcaster|Thunder|Warrior|Winged\s+Beast|Wyrm|Zombie)\s+"
+    )
+    count = r"(?:(?:up to)\s+)?(?:(?:\d+|one|a|an)\s*)?"
+    suffix = rf"(?:{modifiers})*"
     patterns = {
-        "searches": r"^add\s+(?:(?:up to)\s+)?(?:(?:\d+|one|a|an)\s*)?$",
-        "recovers": r"^(?:add|return)\s+(?:(?:up to)\s+)?(?:(?:\d+|one|a|an)\s*)?$",
-        "summons": r"^(?:special|normal) summon\s+(?:(?:up to)\s+)?(?:(?:\d+|one|a|an)\s*)?$",
-        "sends_to_gy": r"^send\s+(?:(?:up to)\s+)?(?:(?:\d+|one|a|an)\s*)?$",
+        "searches": rf"^add\s+{count}{suffix}$",
+        "recovers": rf"^(?:add|return)\s+{count}{suffix}$",
+        "summons": rf"^(?:special|normal) summon\s+{count}{suffix}$",
+        "sends_to_gy": rf"^send\s+{count}{suffix}$",
     }
     pattern = patterns.get(action)
     return bool(pattern and re.match(pattern, prefix, re.I))

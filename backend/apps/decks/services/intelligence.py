@@ -1526,6 +1526,124 @@ def analyze_structural_compatibility(lines, engine_analysis):
         ],
     }
 
+def analyze_strategic_routes(lines):
+    """Recognize narrowly-scoped, evidence-backed Xyz routes and field-wide type effects.
+
+    These are strategic route candidates, not legal-play simulations. The detector
+    requires the named cards/effect wording plus the relevant Main/Extra Deck bodies.
+    """
+    main = [line for line in lines if line.card and line.section == "main"]
+    extra = [line for line in lines if line.card and line.section == "extra"]
+    cards = {line.card.ygopro_id: line.card for line in main + extra}
+    quantities = {line.card.ygopro_id: line.quantity for line in main + extra}
+
+    def is_machine(card):
+        return (getattr(card, "race", "") or "").casefold() == "machine"
+
+    def is_monster(card):
+        return (getattr(card, "category", "") or "").casefold() == "monster"
+
+    urgent = next((line.card for line in main if line.card.name.casefold() == "urgent schedule"), None)
+    number_27 = next((line.card for line in extra if line.card.name.casefold() == "number 27: dreadnought dreadnoid"), None)
+    route = None
+    if urgent and number_27:
+        urgent_text = urgent.description or ""
+        number_text = number_27.description or ""
+        schedule_pattern = re.search(
+            r"special summon\\s+2\\s+(?:machine )?monsters?.{0,220}level\\s+4\\s+or\\s+lower.{0,100}level\\s+5\\s+or\\s+higher.{0,180}from your deck",
+            urgent_text, re.I | re.S
+        )
+        number_pattern = re.search(
+            r"destroys? an opponent'?s monster by battle.{0,180}detach\\s+1 material.{0,220}special summon\\s+1 machine xyz monster.{0,100}rank\\s+10 or higher",
+            number_text, re.I | re.S
+        )
+        low_machine_level4 = [
+            line for line in main
+            if is_monster(line.card) and is_machine(line.card)
+            and getattr(line.card, "level", None) == 4
+        ]
+        high_machine = [
+            line for line in main
+            if is_monster(line.card) and is_machine(line.card)
+            and (getattr(line.card, "level", None) or 0) >= 5
+        ]
+        rank_targets = [
+            line for line in extra
+            if is_monster(line.card) and is_machine(line.card)
+            and "xyz" in (getattr(line.card, "card_type", "") or "").casefold()
+            and (getattr(line.card, "level", None) or 0) >= 10
+        ]
+        # Number 27 needs two Level 4 materials. Urgent Schedule supplies one
+        # eligible low-level body; a second Level 4 body must be available separately.
+        if schedule_pattern and number_pattern and len(low_machine_level4) >= 2 and high_machine and rank_targets:
+            route = {
+                "id": "urgent_schedule_number27_rank10",
+                "title": "Urgent Schedule → Number 27 → Xyz Máquina de Rango 10+",
+                "classification": "strategic_route_candidate",
+                "confidence": "effect_text_and_deck_composition_match",
+                "cards": [card_summary(urgent), card_summary(number_27)],
+                "supporting_cards": [card_summary(line.card) for line in low_machine_level4[:6] + high_machine[:6]],
+                "extra_deck_targets": [card_summary(line.card) for line in rank_targets[:10]],
+                "requirements": [
+                    "Urgent Schedule debe resolver y encontrar un Máquina de Nivel 4 o menor y otro de Nivel 5 o mayor.",
+                    "Se necesita otro cuerpo Máquina de Nivel 4 para completar los dos materiales de Number 27.",
+                    "Number 27 debe poder atacar, destruir un monstruo del adversario en batalla y mandarlo al Cementerio.",
+                    "Después, su efecto puede invocar un Xyz Máquina de Rango 10 o superior usando a Number 27 como material.",
+                ],
+                "evidence": {
+                    "urgent_schedule": re.sub(r"\\s+", " ", schedule_pattern.group(0)).strip()[:360],
+                    "number_27": re.sub(r"\\s+", " ", number_pattern.group(0)).strip()[:420],
+                },
+                "validation": "La composición contiene los cuerpos y destinos necesarios. No se simulan mano, invocaciones previas, restricciones del turno, batalla, destrucción, materiales ni resolución de efectos.",
+                "missing_conditions": [
+                    "La ruta requiere que el segundo Nivel 4 llegue al Campo por una vía adicional.",
+                    "La evolución de Number 27 depende de destruir en batalla un monstruo del adversario y mandarlo al Cementerio.",
+                ],
+            }
+
+    clockwork = next((line.card for line in main if line.card.name.casefold() == "clockwork night"), None)
+    type_conversion = None
+    if clockwork:
+        effect = clockwork.description or ""
+        converts = re.search(r"all monsters on the field become machine monsters", effect, re.I)
+        atk_bonus = re.search(r"your machine monsters gain 500 atk", effect, re.I)
+        atk_reduction = re.search(r"monsters your opponent controls lose 500 atk", effect, re.I)
+        if converts or atk_bonus or atk_reduction:
+            type_conversion = {
+                "card": card_summary(clockwork),
+                "classification": "field_wide_type_and_stat_modifier",
+                "effects_detected": {
+                    "converts_field_monsters_to_machine": bool(converts),
+                    "your_machine_monsters_gain_500_atk": bool(atk_bonus),
+                    "opponent_monsters_lose_500_atk": bool(atk_reduction),
+                },
+                "evidence": [match.group(0) for match in (converts, atk_bonus, atk_reduction) if match],
+                "deck_machine_cards": [
+                    card_summary(line.card) for line in main
+                    if is_monster(line.card) and is_machine(line.card)
+                ][:20],
+                "strategic_note": "La conversión de Tipo puede alterar requisitos o interacciones que dependan del Tipo en ambos campos; el modificador de ATK favorece tus Máquinas y debilita los monstruos del adversario.",
+                "limitations": [
+                    "No se identifica automáticamente qué efectos rivales quedan deshabilitados: depende de sus requisitos concretos de Tipo.",
+                    "No se calcula el daño ni se resuelven interacciones continuas, efectos que cambian Tipo o cambios de ATK de otras fuentes.",
+                ],
+            }
+
+    routes = [route] if route else []
+    return {
+        "routes": routes,
+        "route_count": len(routes),
+        "type_conversion_synergies": [type_conversion] if type_conversion else [],
+        "type_conversion_count": 1 if type_conversion else 0,
+        "method": "named_effect_pattern_plus_deck_composition",
+        "limitations": [
+            "Las rutas estratégicas se reconocen mediante nombres y patrones de efecto específicos; no constituyen una simulación completa de reglas.",
+            "La presencia de cuerpos y destinos en la lista no garantiza que estén disponibles en la mano, Deck o Extra Deck al mismo tiempo.",
+            "No se infiere una línea si falta un requisito estructural detectable.",
+        ],
+    }
+
+
 def discover_combo_lines(lines, max_steps=4, max_lines=20):
     """Build conservative multi-card paths from explicit in-deck action references.
 

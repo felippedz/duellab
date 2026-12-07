@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 from django.test import SimpleTestCase
 
-from apps.decks.services.intelligence import analyze_card_relationships, analyze_deck_engines, analyze_functional_synergy, analyze_resource_profiles, analyze_structural_compatibility, annotate_combo_functional_evidence, discover_combo_lines
+from apps.decks.services.intelligence import analyze_card_relationships, analyze_deck_engines, analyze_functional_synergy, analyze_resource_profiles, analyze_structural_compatibility, annotate_combo_functional_evidence, discover_combo_lines, _assess_resource_availability
 
 
 class DeckEngineAnalysisTests(SimpleTestCase):
@@ -519,3 +519,32 @@ class ResourceProfileTests(SimpleTestCase):
         self.assertEqual(len(result["functional_link_candidates"]), 1)
         self.assertEqual(result["lines"], [])
         self.assertIn("no son combos ejecutables confirmados", result["limitations"][-1])
+
+    def test_functional_link_reports_named_deck_target_availability(self):
+        provider = self.make_card(901, "Deck Setup", "Engine A", "Send 1 \"Named Monster\" from your Deck to the GY.")
+        target = self.make_card(902, "Named Monster", "Engine B")
+        consumer = self.make_card(903, "GY Consumer", "Engine B", "Banish 1 monster from your GY.")
+        lines = [self.line(provider), self.line(target, quantity=2), self.line(consumer)]
+        profiles = analyze_resource_profiles(lines)
+        provider_signal = next(signal for profile in profiles["profiles"] if profile["card"]["ygopro_id"] == 901 for signal in profile["signals"] if signal["kind"] == "provides_gy_card")
+        consumer_signal = next(signal for profile in profiles["profiles"] if profile["card"]["ygopro_id"] == 903 for signal in profile["signals"] if signal["kind"] == "consumes_gy_card")
+
+        result = _assess_resource_availability(lines, provider_signal, consumer_signal)
+
+        self.assertEqual(result["status"], "target_present_in_deck")
+        self.assertEqual(result["eligible_card_count"], 2)
+        self.assertEqual(result["eligible_cards"][0]["card"]["ygopro_id"], 902)
+
+    def test_functional_link_marks_hand_resource_as_starting_hand_dependent(self):
+        provider = self.make_card(911, "Discard Outlet", "Engine A", "Send this card from your hand to the GY.")
+        consumer = self.make_card(912, "GY Consumer", "Engine B", "Banish 1 monster from your GY.")
+        lines = [self.line(provider), self.line(consumer)]
+        profiles = analyze_resource_profiles(lines)
+        provider_signal = next(signal for profile in profiles["profiles"] if profile["card"]["ygopro_id"] == 911 for signal in profile["signals"] if signal["kind"] == "provides_gy_card")
+        consumer_signal = next(signal for profile in profiles["profiles"] if profile["card"]["ygopro_id"] == 912 for signal in profile["signals"] if signal["kind"] == "consumes_gy_card")
+
+        result = _assess_resource_availability(lines, provider_signal, consumer_signal)
+
+        self.assertEqual(result["status"], "requires_starting_hand")
+        self.assertEqual(result["eligible_card_count"], 1)
+

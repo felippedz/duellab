@@ -1534,9 +1534,6 @@ def analyze_strategic_routes(lines):
     """
     main = [line for line in lines if line.card and line.section == "main"]
     extra = [line for line in lines if line.card and line.section == "extra"]
-    cards = {line.card.ygopro_id: line.card for line in main + extra}
-    quantities = {line.card.ygopro_id: line.quantity for line in main + extra}
-
     def is_machine(card):
         return (getattr(card, "race", "") or "").casefold() == "machine"
 
@@ -1550,11 +1547,11 @@ def analyze_strategic_routes(lines):
         urgent_text = urgent.description or ""
         number_text = number_27.description or ""
         schedule_pattern = re.search(
-            r"special summon\\s+2\\s+(?:machine )?monsters?.{0,220}level\\s+4\\s+or\\s+lower.{0,100}level\\s+5\\s+or\\s+higher.{0,180}from your deck",
+            r"special summon\s+2\s+(?:machine )?monsters?.{0,220}level\s+4\s+or\s+lower.{0,100}level\s+5\s+or\s+higher.{0,180}from your deck",
             urgent_text, re.I | re.S
         )
         number_pattern = re.search(
-            r"destroys? an opponent'?s monster by battle.{0,180}detach\\s+1 material.{0,220}special summon\\s+1 machine xyz monster.{0,100}rank\\s+10 or higher",
+            r"destroys? an opponent'?s monster by battle.{0,400}detach\s+1 material.{0,400}special summon\s+1 machine xyz monster.{0,200}rank\s+10 or higher",
             number_text, re.I | re.S
         )
         low_machine_level4 = [
@@ -1591,8 +1588,8 @@ def analyze_strategic_routes(lines):
                     "Después, su efecto puede invocar un Xyz Máquina de Rango 10 o superior usando a Number 27 como material.",
                 ],
                 "evidence": {
-                    "urgent_schedule": re.sub(r"\\s+", " ", schedule_pattern.group(0)).strip()[:360],
-                    "number_27": re.sub(r"\\s+", " ", number_pattern.group(0)).strip()[:420],
+                    "urgent_schedule": re.sub(r"\s+", " ", schedule_pattern.group(0)).strip()[:360],
+                    "number_27": re.sub(r"\s+", " ", number_pattern.group(0)).strip()[:420],
                 },
                 "validation": "La composición contiene los cuerpos y destinos necesarios. No se simulan mano, invocaciones previas, restricciones del turno, batalla, destrucción, materiales ni resolución de efectos.",
                 "missing_conditions": [

@@ -9,7 +9,7 @@ from apps.cards.services.points import active_point_list, points_map, resolve_po
 from apps.decks.models import DeckAnalysis
 
 from .llm import StrategicProviderError, complete_json, provider_configured
-from .intelligence import analyze_card_relationships, analyze_deck_engines, analyze_deck_roles, analyze_package_relationships, analyze_resource_profiles, analyze_structural_compatibility, discover_combo_lines
+from .intelligence import analyze_card_relationships, analyze_deck_engines, analyze_deck_roles, analyze_package_relationships, analyze_resource_profiles, analyze_functional_synergy, analyze_structural_compatibility, annotate_combo_functional_evidence, discover_combo_lines
 from .versioning import lines_for, run_analysis
 
 
@@ -48,7 +48,9 @@ def _local_report(version, playstyle, priority, analysis, lines, point_list):
     package_relationship_analysis = analyze_package_relationships(engine_analysis, relationship_analysis)
     structural_compatibility_analysis = analyze_structural_compatibility(lines, engine_analysis)
     resource_profile_analysis = analyze_resource_profiles(lines)
+    functional_synergy_analysis = analyze_functional_synergy(lines, engine_analysis, resource_profile_analysis)
     combo_analysis = discover_combo_lines(lines)
+    combo_analysis = annotate_combo_functional_evidence(combo_analysis, functional_synergy_analysis)
 
     categories = stats["category_counts"]
     if categories:
@@ -161,6 +163,7 @@ def _local_report(version, playstyle, priority, analysis, lines, point_list):
         "package_relationship_analysis": package_relationship_analysis,
         "structural_compatibility_analysis": structural_compatibility_analysis,
         "resource_profile_analysis": resource_profile_analysis,
+        "functional_synergy_analysis": functional_synergy_analysis,
         "role_analysis": {
             "role_counts": role_analysis["role_counts"],
             "activation_profile_counts": role_analysis["activation_profile_counts"],

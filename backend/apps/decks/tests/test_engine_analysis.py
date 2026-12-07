@@ -46,6 +46,19 @@ class DeckEngineAnalysisTests(SimpleTestCase):
         self.assertEqual(result["engines"][0]["position"], "primary")
         self.assertEqual(result["engines"][1]["position"], "secondary")
 
+    def test_equal_size_engines_are_both_co_primary(self):
+        lines = [
+            self.line(self.make_card(5, "VS Card", "Vanquish Soul"), quantity=2),
+            self.line(self.make_card(6, "UA Card", "U.A."), quantity=2),
+        ]
+
+        result = analyze_deck_engines(lines)
+
+        self.assertEqual(
+            [engine["position"] for engine in result["engines"]],
+            ["co_primary", "co_primary"],
+        )
+
     def test_pure_engine_is_not_mistaken_for_a_hybrid(self):
         lines = [
             self.line(self.make_card(10, "Gear Golem", "Ancient Gear"), quantity=3),

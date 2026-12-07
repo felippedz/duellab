@@ -56,12 +56,20 @@ def _local_strategic_observations(lines, role_analysis, functional_analysis, com
     if relevant:
         descriptions = [f"{count} copias con señales de {role_labels[role]}" for role, count in relevant]
         evidence = []
+        seen_evidence_ids = set()
         for role in priority_roles:
             for item in role_analysis.get("role_assessments", []):
-                if role in item.get("roles", []) and item.get("evidence"):
-                    evidence.extend(item["evidence"])
+                if role not in item.get("roles", []):
+                    continue
+                for card in item.get("evidence", []):
+                    card_id = card.get("ygopro_id") if isinstance(card, dict) else None
+                    if card_id is not None and card_id not in seen_evidence_ids:
+                        seen_evidence_ids.add(card_id)
+                        evidence.append(card)
                     if len(evidence) >= 4:
                         break
+                if len(evidence) >= 4:
+                    break
             if len(evidence) >= 4:
                 break
         strengths.append({
@@ -97,8 +105,8 @@ def _local_strategic_observations(lines, role_analysis, functional_analysis, com
         strengths.append({
             "title": "Apoyo funcional entre cartas",
             "detail": (
-                f"Se observaron {functional_analysis.get('relation_count', len(relations))} relaciones funcionales candidatas. "
-                "El deck contiene cartas cuyos efectos pueden producir recursos utilizados por otras; todavía deben comprobarse disponibilidad, costes y secuencia."
+                f"Se observaron {functional_analysis.get('relation_count', len(relations))} relaciones con selectores funcionales concretos. "
+                "Son apoyos candidatos; todavía deben comprobarse disponibilidad simultánea, costes, timing y secuencia."
             ),
             "evidence": evidence,
         })

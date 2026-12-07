@@ -649,7 +649,7 @@ def analyze_package_relationships(engine_analysis, relationship_analysis):
 ATTRIBUTE_NAMES = ("DARK", "DIVINE", "EARTH", "FIRE", "LIGHT", "WATER", "WIND")
 ATTRIBUTE_REVEAL_PATTERN = re.compile(
     r"\breveal\s+(?:1|one|a|an)\s+(?:other\s+)?monster\s+in\s+your\s+hand"
-    r".{0,180}?\bwith\s+(?:the\s+)?(same|different)\s+attribute\s+as\s+this\s+card\b",
+    r".{0,180}?\bwith\s+(?:the\s+)?(same|different)\s+attribute\s+(?:as|from)\s+this\s+card\b",
     re.I,
 )
 
@@ -713,7 +713,7 @@ def analyze_structural_compatibility(lines, engine_analysis):
                     "requirement": f"reveal_{mode}_attribute",
                     "matching_attribute": candidate_attribute,
                     "source_attribute": expected_attribute,
-                    "evidence": re.sub(r"\\s+", " ", effect[evidence_start:evidence_end]).strip()[:260],
+                    "evidence": re.sub(r"\s+", " ", effect[evidence_start:evidence_end]).strip()[:260],
                     "assessment": "explicit_requirement_candidate_satisfied_by_other_package",
                     "confidence": "textual_structural_match",
                     "copy_count": candidate_line.quantity,

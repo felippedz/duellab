@@ -311,7 +311,28 @@ type DeckDraft = {
 
 type PointList = { id: number; version: string; is_active: boolean; card_count: number }
 type ApiPage<T> = T[] | { results: T[] }
-type Tab = 'overview' | 'decks' | 'builder' | 'cards' | 'editor' | 'strategy'
+type Tab = 'overview' | 'decks' | 'builder' | 'cards' | 'editor' | 'strategy' | 'research'
+
+type TacticalResearchResult = {
+  status: string
+  format: string
+  deck: { id: number; name: string; version: number }
+  query_plan: { engines: string[]; focus_cards: string[]; queries: Array<{ source: string; query: string }>; limitations: string[] }
+  providers: Record<string, { configured?: boolean; mode?: string; note?: string; supports?: string[] }>
+  source_status: Record<string, string>
+  results: Array<{ title: string; url: string; description: string; source: string; source_label: string; author: string; published_at: string | null; query: string; format: string; validation_status: string }>
+  result_count: number
+  errors: string[]
+  limitations: string[]
+}
+
+const RESEARCH_SOURCES = [
+  { id: 'reddit', label: 'Reddit' },
+  { id: 'forums', label: 'Foros' },
+  { id: 'youtube', label: 'YouTube' },
+  { id: 'facebook', label: 'Facebook público' },
+  { id: 'web', label: 'Web general' },
+]
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 
@@ -408,6 +429,9 @@ function App() {
   const [strategyUseAi, setStrategyUseAi] = useState(false)
   const [strategyResult, setStrategyResult] = useState<{ deckId: number; report: StrategyReport } | null>(null)
   const [loadingStrategy, setLoadingStrategy] = useState(false)
+  const [researchSources, setResearchSources] = useState<string[]>(['reddit', 'forums', 'youtube', 'facebook', 'web'])
+  const [researchResult, setResearchResult] = useState<TacticalResearchResult | null>(null)
+  const [loadingResearch, setLoadingResearch] = useState(false)
 
   useEffect(() => {
     let current = true
@@ -819,6 +843,38 @@ function App() {
     }
   }
 
+  async function runTacticalResearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!activeDeck) return
+    if (!researchSources.length) {
+      setNotice({ kind: 'error', message: 'Selecciona al menos una fuente de investigación.' })
+      return
+    }
+    setLoadingResearch(true)
+    setNotice(null)
+    try {
+      const result = await api<TacticalResearchResult>(
+        `/decks/${activeDeck.id}/tactical-research/?version=${activeDeck.version.number}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sources: researchSources, max_results: 6 }),
+        },
+      )
+      setResearchResult(result)
+      setNotice({
+        kind: result.result_count ? 'success' : 'error',
+        message: result.result_count
+          ? `Investigación completada: ${result.result_count} fuentes encontradas.`
+          : 'Se generó el plan de búsqueda, pero no hay proveedores configurados o no se encontraron resultados.',
+      })
+    } catch (error) {
+      setNotice({ kind: 'error', message: error instanceof Error ? error.message : 'No se pudo ejecutar la investigación táctica.' })
+    } finally {
+      setLoadingResearch(false)
+    }
+  }
+
   function chooseTab(nextTab: Tab) {
     setTab(nextTab)
     setNotice(null)
@@ -829,6 +885,7 @@ function App() {
     { id: 'overview', label: 'Inicio', icon: '⌂' },
     { id: 'decks', label: 'Mis decks', icon: '▤' },
     { id: 'strategy', label: 'Inteligencia', icon: '⌁' },
+    { id: 'research', label: 'Investigación táctica', icon: '⌕' },
     { id: 'builder', label: 'Crear deck', icon: '+' },
     { id: 'cards', label: 'Cartas', icon: '◈' },
   ]
@@ -1050,6 +1107,58 @@ function App() {
                   {loadingStrategy && <div className="panel strategy-loading"><span className="spinner" /> Construyendo el informe para v{activeDeck.version.number}…</div>}
                   {strategyResult?.deckId === activeDeck.id && strategyResult.report.version === activeDeck.version.number && (
                     <StrategyReportView key={`${activeDeck.id}-${activeDeck.version.number}`} report={strategyResult.report} deck={activeDeck} />
+                  )}
+                </>
+              )}
+            </section>
+          ) : tab === 'research' ? (
+            <section className="research-page">
+              <div className="page-heading">
+                <div><div className="eyebrow">DECK INTELLIGENCE <span>•</span> FASE 6.2</div><h1>Investigación táctica</h1><p>Busca estrategias de la comunidad a partir de las cartas y motores de tu versión actual.</p></div>
+              </div>
+              {!activeDeck ? (
+                <EmptyState title="Selecciona un deck" body="Elige un deck guardado para generar búsquedas tácticas contextualizadas." action={<button className="button button-outline" onClick={() => chooseTab('decks')}>Ver mis decks</button>} />
+              ) : (
+                <>
+                  <form className="panel research-controls" onSubmit={(event) => void runTacticalResearch(event)}>
+                    <div className="section-heading"><div><span className="eyebrow">VERSIÓN v{activeDeck.version.number} · {activeDeck.format}</span><h2>{activeDeck.name}</h2><p>Las búsquedas se generan desde el Main y Extra Deck reconocidos.</p></div><span className="analysis-mark">⌕</span></div>
+                    <div className="research-source-grid">
+                      {RESEARCH_SOURCES.map((source) => (
+                        <label className="research-source-option" key={source.id}>
+                          <input type="checkbox" checked={researchSources.includes(source.id)} onChange={(event) => setResearchSources((current) => event.target.checked ? [...current, source.id] : current.filter((item) => item !== source.id))} />
+                          <span>{source.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <div className="strategy-form-footer"><span>Fuentes, fechas y enlaces se conservan en cada resultado.</span><button className="button button-primary" type="submit" disabled={loadingResearch || !researchSources.length}>{loadingResearch ? 'Investigando…' : 'Investigar tácticas'} <span>↗</span></button></div>
+                  </form>
+                  {researchResult && researchResult.deck.id === activeDeck.id && researchResult.deck.version === activeDeck.version.number && (
+                    <div className="research-results">
+                      <section className="panel research-summary">
+                        <div className="section-heading"><div><span className="eyebrow">PLAN DE INVESTIGACIÓN</span><h2>{researchResult.query_plan.engines.join(' + ') || 'Cartas reconocidas'}</h2></div><strong>{researchResult.result_count} resultados</strong></div>
+                        <p className="research-focus">Cartas de enfoque: {researchResult.query_plan.focus_cards.join(' · ') || 'Sin cartas reconocidas'}</p>
+                        <div className="research-provider-status">
+                          {Object.entries(researchResult.source_status).map(([source, state]) => <span className={state === 'ok' ? 'provider-ready' : 'provider-pending'} key={source}>{source}: {state}</span>)}
+                        </div>
+                        {researchResult.query_plan.queries.map((item, index) => <div className="research-query" key={`${item.source}-${index}`}><strong>{item.source}</strong><span>{item.query}</span></div>)}
+                      </section>
+                      {researchResult.errors.map((error) => <div className="warning-box" key={error}><p>{error}</p></div>)}
+                      {researchResult.results.length ? (
+                        <section className="research-result-list">
+                          {researchResult.results.map((item, index) => (
+                            <article className="panel research-result" key={`${item.url}-${index}`}>
+                              <div className="research-result-meta"><span>{item.source_label}</span><span>{item.published_at || 'Fecha no disponible'}</span></div>
+                              <h3><a href={item.url} target="_blank" rel="noreferrer">{item.title}</a></h3>
+                              <p>{item.description || 'La fuente no proporcionó una descripción.'}</p>
+                              <div className="research-result-footer"><span>{item.author || 'Autor no identificado'}</span><span className="pending-validation">Pendiente de validar</span></div>
+                            </article>
+                          ))}
+                        </section>
+                      ) : (
+                        <EmptyState title="No se encontraron resultados" body="El plan de consultas está listo. Configura las claves de búsqueda en backend/.env y reinicia Django para consultar fuentes externas." />
+                      )}
+                      <div className="research-limitations">{researchResult.limitations.map((item) => <p key={item}>ⓘ {item}</p>)}</div>
+                    </div>
                   )}
                 </>
               )}

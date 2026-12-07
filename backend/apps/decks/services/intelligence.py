@@ -1052,6 +1052,7 @@ def annotate_combo_functional_evidence(combo_analysis, functional_analysis):
         }
         for relation in relations[:100]
         if relation.get("eligibility_status") == "eligible_for_detected_filters"
+        or relation.get("classification") == "dependency"
     ]
     combo_analysis["functional_evidence_method"] = (
         "resource_provider_consumer_candidates_separate_from_executable_paths"

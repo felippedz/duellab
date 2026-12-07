@@ -77,6 +77,26 @@ def _local_report(version, playstyle, priority, analysis, lines, point_list):
             "evidence_card_ids": [],
         })
 
+    if role_analysis["activation_profile_counts"]:
+        profile_labels = {
+            "autonomous_candidate": "candidatos autónomos",
+            "conditional": "condicionados por requisitos o costes",
+            "state_dependent_candidate": "dependientes del estado del juego",
+            "context_dependent": "dependientes del contexto",
+        }
+        profile_text = ", ".join(
+            f"{profile_labels.get(profile, profile)}: {count}"
+            for profile, count in role_analysis["activation_profile_counts"].items()
+        )
+        findings.append({
+            "title": "Condiciones de activación",
+            "detail": (
+                f"Distribución preliminar por copias: {profile_text}. "
+                "Un candidato autónomo solo significa que no se detectaron condiciones o costes conocidos; "
+                "no confirma que sea un starter real ni que pueda activarse en cualquier estado."
+            ),
+            "evidence_card_ids": [],
+        })
     if unknown_copies:
         findings.append({
             "title": "Cartas sin resolver",

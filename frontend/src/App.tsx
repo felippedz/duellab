@@ -1201,12 +1201,19 @@ function StrategyReportView({ report, deck }: { report: StrategyReport; deck: De
                       <CardThumbnail card={card} size="medium" />
                       <span>{card.name}</span>
                     </div>
+                    {cardIndex < line.cards.length - 1 && <span className="combo-visual-arrow" aria-hidden="true">→</span>}
                   ))}
                 </div>
                 <p>{line.step_count} pasos · Candidato textual (no confirmado)</p>
                 {line.steps.map((step, stepIndex) => (
                   <details className="strategy-evidence-details" key={stepIndex}>
-                    <summary>{step.from.name} → {step.to.name}: {step.actions.join(' · ')}</summary>
+                    <summary>
+                      <span className="combo-step-heading">
+                        <CardThumbnail card={step.from} size="small" />
+                        <span>{step.from.name} → {step.to.name}: {step.actions.join(' · ')}</span>
+                        <CardThumbnail card={step.to} size="small" />
+                      </span>
+                    </summary>
                     <p>{step.evidence}</p>
                     {step.requirements.length > 0 && (
                       <p><strong>Pistas de requisitos:</strong> {step.requirements.map(item => item.value).join(' · ')}</p>

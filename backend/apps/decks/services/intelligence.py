@@ -578,6 +578,87 @@ def _candidate_step_requirements(evidence, actions):
         "assessment": "textual_hints_only",
     }
 
+
+RESOURCE_SIGNAL_PATTERNS = (
+    # Resource providers: the effect explicitly creates or moves a resource
+    # into a zone another effect may consume.
+    ("provides_gy_card", "graveyard_card", "deck_to_gy",
+     re.compile(r"\\bsend\\b.{0,100}\\bfrom your deck to (?:the )?(?:gy|graveyard)\\b", re.I)),
+    ("provides_gy_card", "graveyard_card", "hand_to_gy",
+     re.compile(r"\\bsend\\b.{0,100}\\bfrom your hand to (?:the )?(?:gy|graveyard)\\b", re.I)),
+    ("provides_hand_card", "hand_card", "gy_to_hand",
+     re.compile(r"\\b(?:add|return)\\b.{0,120}\\bfrom your (?:gy|graveyard) to (?:your )?hand\\b", re.I)),
+    ("provides_field_body", "monster_on_field", "gy_to_field",
+     re.compile(r"\\bspecial summon\\b.{0,120}\\bfrom your (?:gy|graveyard)\\b", re.I)),
+    ("provides_field_body", "monster_on_field", "hand_to_field",
+     re.compile(r"\\bspecial summon\\b.{0,120}\\bfrom your hand\\b", re.I)),
+    # Resource consumers: costs/requirements that explicitly use cards in a zone.
+    ("consumes_hand_card", "hand_card", "discard_from_hand",
+     re.compile(r"\\bdiscard\\s+(?:(?:1|one|a|an)\\s+)?(?:card|cards)\\b", re.I)),
+    ("consumes_hand_monster", "hand_monster", "reveal_from_hand",
+     re.compile(r"\\breveal\\s+(?:1|one|a|an)\\s+(?:other\\s+)?monster\\s+in your hand\\b", re.I)),
+    ("consumes_gy_card", "graveyard_card", "banish_from_gy",
+     re.compile(r"\\bbanish\\b.{0,100}\\bfrom your (?:gy|graveyard)\\b", re.I)),
+    ("consumes_gy_card", "graveyard_card", "target_from_gy",
+     re.compile(r"\\btarget\\b.{0,100}\\bin your (?:gy|graveyard)\\b", re.I)),
+)
+
+
+def analyze_resource_profiles(lines):
+    """Extract explicit resource production/consumption clues per card.
+
+    This is an inventory of text evidence, not a claim that two cards form a
+    functional combo. Matching providers to consumers is a later validation step.
+    """
+    profiles = []
+    resource_counts = Counter()
+    seen_cards = set()
+    for line in lines:
+        card = line.card
+        if not card or line.section not in {"main", "extra"}:
+            continue
+        effect = card.description or ""
+        signals = []
+        for kind, resource, operation, pattern in RESOURCE_SIGNAL_PATTERNS:
+            for match in pattern.finditer(effect):
+                evidence = re.sub(r"\\s+", " ", match.group(0)).strip(" .;")[:240]
+                item = {
+                    "kind": kind,
+                    "resource": resource,
+                    "operation": operation,
+                    "evidence": evidence,
+                }
+                if item not in signals:
+                    signals.append(item)
+        if not signals:
+            continue
+        seen_cards.add(card.ygopro_id)
+        for signal in signals:
+            resource_counts[f"{signal['kind']}:{signal['resource']}"] += line.quantity
+        profiles.append({
+            "card": card_summary(card),
+            "section": line.section,
+            "quantity": line.quantity,
+            "signals": signals,
+            "assessment": "explicit_resource_text_only",
+        })
+
+    return {
+        "profiles": profiles[:100],
+        "profile_count": len(profiles),
+        "classified_cards": len(seen_cards),
+        "resource_counts": dict(resource_counts.most_common()),
+        "method": "explicit_zone_resource_patterns_v1",
+        "status": "resource_signals_found" if profiles else "no_supported_resource_signals",
+        "limitations": [
+            "Solo se registran movimientos y requisitos explícitos reconocidos por patrones conservadores.",
+            "Un proveedor y un consumidor del mismo recurso no forman automáticamente una sinergia: faltan elegibilidad, timing, costes, cantidades y disponibilidad.",
+            "No se enlazan todavía cartas entre sí ni se generan combos a partir de estos indicios; eso corresponde a la siguiente subfase.",
+            "No se interpretan por completo efectos opcionales, restricciones, condiciones, OPT/HOPT, rulings ni redacciones no contempladas.",
+        ],
+    }
+
+
 def analyze_deck_engines(lines):
     """Identify archetype packages conservatively; metadata alone never proves an engine."""
     main_lines = [line for line in lines if line.card and line.section == "main"]

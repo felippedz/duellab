@@ -1209,8 +1209,12 @@ def analyze_functional_synergy(lines, engine_analysis, resource_analysis, struct
         "interference_candidate_count": len(interference),
         "classification_counts": dict(classification_counts),
         "package_assessments": pair_assessments[:100],
-        "status": "functional_relations_found" if relations or interference else "no_supported_functional_matches",
-        "method": "cross_package_resource_and_subject_eligibility_v2",
+        "status": (
+            "functional_relations_found" if relations or interference
+            else "generic_resource_matches_only" if generic_resource_matches
+            else "no_supported_functional_matches"
+        ),
+        "method": "cross_package_resource_and_subject_eligibility_v3",
         "limitations": [
             "Solo se clasifican como apoyo las coincidencias elegibles cuyos dos extremos identifican un recurso mediante filtros concretos.",
             "Las coincidencias de zona/recurso sin selector específico se conservan en generic_resource_matches y no cuentan como apoyo.",

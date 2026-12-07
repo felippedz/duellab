@@ -16,7 +16,8 @@ def api_info(_request):
 
 
 def health(_request):
-    return JsonResponse({"status": "ok", "strategic_ai_configured": provider_configured()})
+    return JsonResponse({"status": "ok", "strategic_ai_configured": provider_configured(),
+        "tactical_research_configured": bool(settings.TACTICAL_BRAVE_SEARCH_API_KEY or settings.TACTICAL_YOUTUBE_API_KEY)})
 
 
 urlpatterns = [

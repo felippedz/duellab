@@ -70,9 +70,8 @@ def _local_report(version, playstyle, priority, analysis, lines, point_list):
         findings.append({
             "title": "Funciones sugeridas por los efectos",
             "detail": (
-                f"Se detectaron indicios textuales en {role_analysis['classified_cards']} cartas distintas. "
-                f"Conteo por copias en el Main Deck: {role_text}. Una carta puede aportar a varias funciones; "
-                "son pistas para revisión, no una clasificación definitiva de jugabilidad."
+                f"{role_analysis['classified_cards']} cartas muestran indicios. "
+                f"Por copias: {role_text}. Una carta puede aportar a varias funciones."
             ),
             "evidence_card_ids": [],
         })
@@ -91,9 +90,7 @@ def _local_report(version, playstyle, priority, analysis, lines, point_list):
         findings.append({
             "title": "Condiciones de activación",
             "detail": (
-                f"Distribución preliminar por copias: {profile_text}. "
-                "Un candidato autónomo solo significa que no se detectaron condiciones o costes conocidos; "
-                "no confirma que sea un starter real ni que pueda activarse en cualquier estado."
+                f"Por copias: {profile_text}. Son perfiles orientativos, no una validación de activación."
             ),
             "evidence_card_ids": [],
         })

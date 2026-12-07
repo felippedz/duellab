@@ -11,79 +11,167 @@ from apps.cards.serializers import card_summary
 
 ROLE_PATTERNS = {
     "starter": (
-        re.compile(r"\badd\s+(?:1|one|a)\b.{0,100}\bfrom your deck to your hand\b", re.I),
-        re.compile(r"\bspecial summon\b.{0,100}\bfrom your deck\b", re.I),
-        re.compile(r"\bsend\b.{0,100}\bfrom your deck to the gy\b", re.I),
-        re.compile(r"\bsearch your deck\b", re.I),
+        re.compile(r"\\badd\\s+(?:1|one|a)\\b.{0,100}\\bfrom your deck to your hand\\b", re.I),
+        re.compile(r"\\bspecial summon\\b.{0,100}\\bfrom your deck\\b", re.I),
+        re.compile(r"\\bsend\\b.{0,100}\\bfrom your deck to the gy\\b", re.I),
+        re.compile(r"\\bsearch your deck\\b", re.I),
     ),
     "extender": (
-        re.compile(r"\bspecial summon this card\b.{0,100}\bfrom your hand\b", re.I),
-        re.compile(r"\bspecial summon this card\b.{0,100}\bfrom your gy\b", re.I),
-        re.compile(r"\byou can special summon\b.{0,100}\bfrom your hand\b", re.I),
-        re.compile(r"\bspecial summon\b.{0,100}\bfrom your gy\b", re.I),
+        re.compile(r"\\bspecial summon this card\\b.{0,100}\\bfrom your hand\\b", re.I),
+        re.compile(r"\\bspecial summon this card\\b.{0,100}\\bfrom your gy\\b", re.I),
+        re.compile(r"\\byou can special summon\\b.{0,100}\\bfrom your hand\\b", re.I),
+        re.compile(r"\\bspecial summon\\b.{0,100}\\bfrom your gy\\b", re.I),
     ),
     "interaction": (
-        re.compile(r"\bnegate the activation\b", re.I),
-        re.compile(r"\bnegate its effects?\b", re.I),
-        re.compile(r"\bnegate that effect\b", re.I),
-        re.compile(r"\bdestroy that card\b", re.I),
-        re.compile(r"\bbanish\b.{0,100}\byour opponent\b", re.I),
+        re.compile(r"\\bnegate the activation\\b", re.I),
+        re.compile(r"\\bnegate its effects?\\b", re.I),
+        re.compile(r"\\bnegate that effect\\b", re.I),
+        re.compile(r"\\bdestroy that card\\b", re.I),
+        re.compile(r"\\bbanish\\b.{0,100}\\byour opponent\\b", re.I),
     ),
     "protection": (
-        re.compile(r"\bcannot be destroyed by\b", re.I),
-        re.compile(r"\bcannot be targeted by\b", re.I),
-        re.compile(r"\bunaffected by your opponent", re.I),
-        re.compile(r"\bwould be destroyed, you can\b", re.I),
+        re.compile(r"\\bcannot be destroyed by\\b", re.I),
+        re.compile(r"\\bcannot be targeted by\\b", re.I),
+        re.compile(r"\\bunaffected by your opponent", re.I),
+        re.compile(r"\\bwould be destroyed, you can\\b", re.I),
     ),
     "recovery": (
-        re.compile(r"\badd\b.{0,100}\bfrom your gy to your hand\b", re.I),
-        re.compile(r"\breturn\b.{0,100}\bfrom your gy\b", re.I),
-        re.compile(r"\bspecial summon\b.{0,100}\bfrom your gy\b", re.I),
+        re.compile(r"\\badd\\b.{0,100}\\bfrom your (?:gy|graveyard) to your hand\\b", re.I),
+        re.compile(r"\\breturn\\b.{0,100}\\bfrom your (?:gy|graveyard)\\b", re.I),
+        re.compile(r"\\bspecial summon\\b.{0,100}\\bfrom your (?:gy|graveyard)\\b", re.I),
     ),
     "draw": (
-        re.compile(r"\bdraw\s+(?:1|one|2|two|3|three)\s+cards?\b", re.I),
+        re.compile(r"\\bdraw\\s+(?:1|one|2|two|3|three)\\s+cards?\\b", re.I),
     ),
 }
 
+# Conditions are only reported when their wording is explicit in the effect text.
+CONDITION_PATTERNS = (
+    ("requires_control", re.compile(r"\\b(?:if|while) you control\\b.{0,100}", re.I)),
+    ("requires_card_state", re.compile(r"\\bif this card is\\b.{0,100}", re.I)),
+    ("requires_graveyard_setup", re.compile(r"\\bif you have\\b.{0,100}\\bin your (?:gy|graveyard)\\b", re.I)),
+    ("requires_opponent_action", re.compile(r"\\bif your opponent\\b.{0,100}", re.I)),
+    ("requires_prior_summon", re.compile(r"\\bif you have (?:normal|special) summoned\\b.{0,100}", re.I)),
+    ("requires_archetype_or_card", re.compile(r"\\bif you control a[n]?\\b.{0,100}\\b(?:monster|card)\\b", re.I)),
+)
+COST_PATTERNS = (
+    ("discard", re.compile(r"\\bdiscard\\s+(?:(?:1|one|a)\\s+)?cards?\\b.{0,70}", re.I)),
+    ("pay_lp", re.compile(r"\\bpay\\s+\\d+\\s+lp\\b", re.I)),
+    ("tribute", re.compile(r"\\btribute\\s+(?:this card|1|one|a)\\b.{0,70}", re.I)),
+    ("banish_as_cost", re.compile(r"\\bbanish\\s+(?:this card|1|one|a|\\d+)\\b.{0,70}", re.I)),
+    ("send_as_cost", re.compile(r"\\bsend\\s+(?:this card|1|one|a)\\s+to the gy\\b.{0,70}", re.I)),
+    ("detach", re.compile(r"\\bdetach\\s+(?:1|one|\\d+)\\s+material\\b.{0,70}", re.I)),
+)
+EXTERNAL_DEPENDENCY_PATTERNS = (
+    ("requires_field_presence", re.compile(r"\\b(?:if|while) you control\\b", re.I)),
+    ("requires_graveyard_resource", re.compile(r"\\b(?:if you have|if there is)\\b.{0,80}\\b(?:gy|graveyard)\\b", re.I)),
+    ("requires_opponent_action", re.compile(r"\\bif your opponent\\b", re.I)),
+    ("requires_prior_summon", re.compile(r"\\bif you have (?:normal|special) summoned\\b", re.I)),
+)
+
+
+def _matched_evidence(text, patterns):
+    found = []
+    for name, pattern in patterns:
+        for match in pattern.finditer(text or ""):
+            value = re.sub(r"\\s+", " ", match.group(0)).strip(" .;")
+            item = {"kind": name, "text": value[:220]}
+            if item not in found:
+                found.append(item)
+    return found
+
+
+def _role_matches(text):
+    text = text or ""
+    return {
+        role: [re.sub(r"\\s+", " ", match.group(0)).strip(" .;")[:220]
+               for pattern in patterns for match in pattern.finditer(text)]
+        for role, patterns in ROLE_PATTERNS.items()
+        if any(pattern.search(text) for pattern in patterns)
+    }
+
 
 def _signals(effect_text):
-    text = effect_text or ""
-    return [role for role, patterns in ROLE_PATTERNS.items() if any(p.search(text) for p in patterns)]
+    return list(_role_matches(effect_text))
+
+
+def _activation_profile(text, roles, costs, conditions):
+    if not roles:
+        return "not_detected"
+    # A textual action is not enough to prove a standalone starter. Any explicit
+    # prerequisite or cost makes the activation conditional for this conservative pass.
+    if conditions or costs:
+        return "conditional"
+    if "starter" in roles:
+        return "autonomous_candidate"
+    if "extender" in roles or "recovery" in roles:
+        return "state_dependent_candidate"
+    return "context_dependent"
 
 
 def analyze_deck_roles(lines):
-    """Return conservative role clues for recognized Main Deck cards."""
+    """Return evidence-backed, conservative role clues for recognized Main Deck cards."""
     assessments = []
     role_counts = Counter()
+    profile_counts = Counter()
     classified_ids = set()
+    role_copy_counts = Counter()
 
     for line in lines:
         card = line.card
         if not card or line.section != "main":
             continue
-        roles = _signals(card.description)
+        effect = card.description or ""
+        matches = _role_matches(effect)
+        roles = list(matches)
         if not roles:
             continue
+
+        conditions = _matched_evidence(effect, CONDITION_PATTERNS)
+        costs = _matched_evidence(effect, COST_PATTERNS)
+        dependencies = _matched_evidence(effect, EXTERNAL_DEPENDENCY_PATTERNS)
+        activation_profile = _activation_profile(effect, roles, costs, conditions)
         classified_ids.add(card.ygopro_id)
         for role in roles:
             role_counts[role] += line.quantity
+            role_copy_counts[role] += line.quantity
+        profile_counts[activation_profile] += line.quantity
+
+        role_evidence = [
+            {"role": role, "matches": matches[role]}
+            for role in roles
+        ]
+        summary = (
+            "Roles detectados: " + ", ".join(roles) + ". "
+            f"Perfil de activación: {activation_profile}. "
+            "La etiqueta describe señales del texto, no garantiza que la carta pueda activarse en cualquier estado."
+        )
         assessments.append({
             "title": card.name,
-            "detail": (
-                "Indicios detectados: " + ", ".join(roles) +
-                ". Clasificación preliminar basada en texto; confirma condiciones, costes, timing y contexto."
-            ),
+            "detail": summary,
             "evidence": [card_summary(card)],
             "roles": roles,
-            "confidence": "text_signal",
+            "role_evidence": role_evidence,
+            "activation_profile": activation_profile,
+            "conditions": conditions,
+            "possible_costs": costs,
+            "dependencies": dependencies,
+            "confidence": "text_signal_with_context",
         })
 
     return {
         "role_assessments": assessments[:40],
         "role_counts": dict(role_counts.most_common()),
+        "activation_profile_counts": dict(profile_counts.most_common()),
         "classified_cards": len(classified_ids),
+        "method": "effect_patterns_with_explicit_conditions_and_costs",
+        "limitations": [
+            "Las coincidencias de rol son indicios textuales; no validan timing, legalidad, ventanas de activación ni rulings.",
+            "Autonomous candidate significa que no se detectó una condición/coste explícito en los patrones conocidos; no prueba que sea un starter real.",
+            "Los costes y dependencias se extraen con patrones conservadores y pueden omitir redacciones no contempladas.",
+            "Una misma carta puede cumplir varios roles y cada conteo se suma por copias; los totales de roles no son excluyentes.",
+        ],
     }
-
 
 
 RELATION_PATTERNS = (

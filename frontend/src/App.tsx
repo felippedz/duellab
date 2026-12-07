@@ -124,7 +124,8 @@ type FunctionalSynergyAnalysis = {
   relation_count: number
   interference_candidates: Array<{ relation_type: string; classification: string; source_package: string; target_package: string; restricting_card: Card; potentially_affected_card: Card; restriction_evidence: string; affected_card_evidence: string; confidence: string; assessment: string }>
   interference_candidate_count: number
-  package_assessments: Array<{ package_a: string; package_b: string; classification: string; assessment: string }>
+  package_assessments: Array<{ package_a: string; package_b: string; classification: string; observed_relation_types?: string[]; assessment: string }>
+  classification_counts: Record<string, number>
   status: string
   method: string
   limitations: string[]
@@ -158,7 +159,7 @@ type StrategyReport = {
   structural_compatibility_analysis?: StructuralCompatibilityAnalysis
   resource_profile_analysis?: ResourceProfileAnalysis
   functional_synergy_analysis?: FunctionalSynergyAnalysis
-  combo_discovery: { functional_link_candidates?: Array<{ provider_card: Card; consumer_card: Card; provider_package: string; consumer_package: string; resource: string; classification: string; provider_evidence: string; consumer_evidence: string; confidence: string; assessment: string }>; lines: Array<{ start_card: Card; end_card: Card; cards: Card[]; engine_path?: string[]; cross_engine?: boolean; steps: Array<{ from: Card; to: Card; actions: string[]; zone_transfers: string[]; evidence: string; requirements: Array<{ kind: string; value: string; evidence: string }>; potential_interruption_windows: Array<{ kind: string; note: string }>; assessment: string }>; step_count: number; confidence: string; validation: string }>; candidate_line_count: number; starter_count: number; max_steps: number; method: string; limitations: string[] }
+  combo_discovery: { functional_link_candidates?: Array<{ provider_card: Card; consumer_card: Card; provider_package: string; consumer_package: string; resource: string; classification: string; provider_evidence: string; consumer_evidence: string; confidence: string; assessment: string }>; lines: Array<{ functional_support_evidence?: Array<{ provider_card: Card; consumer_card: Card; resource: string; classification: string }>; functional_support_status?: string; start_card: Card; end_card: Card; cards: Card[]; engine_path?: string[]; cross_engine?: boolean; steps: Array<{ from: Card; to: Card; actions: string[]; zone_transfers: string[]; evidence: string; requirements: Array<{ kind: string; value: string; evidence: string }>; potential_interruption_windows: Array<{ kind: string; note: string }>; assessment: string }>; step_count: number; confidence: string; validation: string }>; candidate_line_count: number; starter_count: number; max_steps: number; method: string; limitations: string[] }
   recommendations: StrategyRecommendation[]
   candidate_pool_size: number
   limitations: string[]
@@ -224,6 +225,7 @@ function normalizeStrategyReport(report: StrategyReport): StrategyReport {
         interference_candidates: Array.isArray(synergy?.interference_candidates) ? synergy.interference_candidates : [],
         interference_candidate_count: synergy?.interference_candidate_count ?? 0,
         package_assessments: Array.isArray(synergy?.package_assessments) ? synergy.package_assessments : [],
+        classification_counts: synergy?.classification_counts ?? {},
         status: synergy?.status ?? 'legacy_report',
         method: synergy?.method ?? 'legacy_report',
         limitations: Array.isArray(synergy?.limitations) ? synergy.limitations : ['Este informe anterior no contiene relaciones funcionales entre recursos. Genera un nuevo análisis.'],

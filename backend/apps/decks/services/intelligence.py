@@ -811,27 +811,46 @@ def analyze_functional_synergy(lines, engine_analysis, resource_analysis, struct
 
 
 def annotate_combo_functional_evidence(combo_analysis, functional_analysis):
-    """Attach independent resource evidence to candidate lines without inventing edges."""
+    """Attach resource evidence and expose two-card functional link candidates."""
     relations = functional_analysis.get("relations", [])
     for line in combo_analysis.get("lines", []):
         line_ids = {card.get("ygopro_id") for card in line.get("cards", [])}
         supporting = [
             relation for relation in relations
             if relation["provider_card"]["ygopro_id"] in line_ids
-            or relation["consumer_card"]["ygopro_id"] in line_ids
+            and relation["consumer_card"]["ygopro_id"] in line_ids
         ]
         line["functional_support_evidence"] = supporting[:10]
         line["functional_support_status"] = (
-            "related_resource_evidence_present" if supporting else "not_established"
+            "both_cards_present_in_candidate_path" if supporting else "not_established"
         )
-        line["validation"] = (
-            line.get("validation", "") +
-            (" Hay evidencia adicional de recursos entre paquetes, pero no se ha demostrado que forme parte ejecutable de esta secuencia."
-             if supporting else "")
-        )
-    combo_analysis["functional_evidence_method"] = "annotate_existing_textual_paths_without_adding_unverified_edges"
+        if supporting:
+            line["validation"] = (
+                line.get("validation", "") +
+                " La secuencia contiene ambos extremos de una relación funcional candidata; "
+                "esto no demuestra que el recurso esté disponible al resolverla."
+            )
+
+    combo_analysis["functional_link_candidates"] = [
+        {
+            "provider_card": relation["provider_card"],
+            "consumer_card": relation["consumer_card"],
+            "provider_package": relation["source_package"],
+            "consumer_package": relation["target_package"],
+            "resource": relation["resource"],
+            "classification": relation["classification"],
+            "provider_evidence": relation["provider_evidence"],
+            "consumer_evidence": relation["consumer_evidence"],
+            "confidence": relation["confidence"],
+            "assessment": "two_card_resource_link_candidate_not_executable_combo",
+        }
+        for relation in relations[:100]
+    ]
+    combo_analysis["functional_evidence_method"] = (
+        "resource_provider_consumer_candidates_separate_from_executable_paths"
+    )
     combo_analysis.setdefault("limitations", []).append(
-        "La evidencia funcional se muestra junto a líneas textuales existentes; todavía no crea pasos ejecutables ni sustituye la validación de costes y estados."
+        "Los enlaces funcionales de dos cartas se presentan separados de las secuencias textuales: no son combos ejecutables confirmados ni se pueden simular todavía."
     )
     return combo_analysis
 

@@ -820,48 +820,66 @@ def analyze_functional_synergy(lines, engine_analysis, resource_analysis, struct
             item["classification"] = "complementarity_candidate"
             item["relation_type"] = "reciprocal_functional_support_candidate"
 
-    package_pairs = {}
-    for package in engine_analysis.get("package_candidates", []):
-        package_pairs[package["name"]] = package["name"]
-    pair_names = sorted(package_pairs)
-    observed_pairs = {
-        tuple(sorted((item["source_package"], item["target_package"])))
-        for item in relations
+    package_pairs = {
+        package["name"]: package["name"]
+        for package in engine_analysis.get("package_candidates", [])
     }
+    pair_classifications = {}
+    for item in relations:
+        pair = tuple(sorted((item["source_package"], item["target_package"])))
+        pair_classifications.setdefault(pair, set()).add(item["classification"])
+    for item in interference:
+        pair = tuple(sorted((item["source_package"], item["target_package"])))
+        pair_classifications.setdefault(pair, set()).add("interference_candidate")
+
     pair_assessments = []
+    pair_names = sorted(package_pairs)
     for index, first in enumerate(pair_names):
         for second in pair_names[index + 1:]:
             pair = tuple(sorted((first, second)))
-            matched = pair in observed_pairs
+            classifications = sorted(pair_classifications.get(pair, set()))
+            if "interference_candidate" in classifications:
+                status = "interference_candidate"
+            elif "complementarity_candidate" in classifications:
+                status = "complementarity_candidate"
+            elif "dependency" in classifications:
+                status = "dependency_candidate"
+            elif "support" in classifications:
+                status = "support_candidate"
+            else:
+                status = "not_assessed"
             pair_assessments.append({
                 "package_a": first,
                 "package_b": second,
-                "classification": "support_candidate_observed" if matched else "not_assessed",
+                "classification": status,
+                "observed_relation_types": classifications,
                 "assessment": (
-                    "Existe al menos una coincidencia explícita de producción/consumo."
-                    if matched else
+                    "Se observaron señales de " + ", ".join(classifications) + "."
+                    if classifications else
                     "No se encontró una relación cubierta por los patrones actuales; no equivale a incompatibilidad."
                 ),
             })
 
-    interference = analyze_interference_candidates(lines, engine_analysis)
-
+    classification_counts = Counter(item["classification"] for item in relations)
+    classification_counts.update(item["classification"] for item in interference)
     return {
         "relations": relations[:200],
         "interference_candidates": interference,
         "relation_count": len(relations),
         "interference_candidate_count": len(interference),
+        "classification_counts": dict(classification_counts),
         "package_assessments": pair_assessments[:100],
-        "status": "functional_support_candidates_found" if relations else "no_supported_functional_matches",
+        "status": "functional_relations_found" if relations or interference else "no_supported_functional_matches",
         "method": "cross_package_explicit_resource_provider_consumer_v1",
         "limitations": [
             "Solo se clasifican como apoyo las coincidencias entre clases de recursos explícitas y compatibles.",
             "Las relaciones son candidatos funcionales, no combos confirmados ni puntuaciones de sinergia.",
             "La dependencia se limita a requisitos de recursos reconocidos y filtros estructurales explícitos; no se infieren dependencias por compartir tipo, atributo, raza o arquetipo.",
-            "La complementariedad solo se etiqueta cuando existe apoyo funcional explícito en ambas direcciones. Interferencia y coexistencia táctica aún requieren interpretar restricciones y estados de juego.",
+            "La complementariedad solo se etiqueta cuando existe apoyo funcional explícito en ambas direcciones. La interferencia solo se marca ante restricciones amplias de Invocación Especial sin excepción reconocida; sigue siendo candidata.",
             "Los pares sin relación detectada quedan sin evaluar, nunca se etiquetan como incompatibles.",
         ],
     }
+
 
 
 def annotate_combo_functional_evidence(combo_analysis, functional_analysis):

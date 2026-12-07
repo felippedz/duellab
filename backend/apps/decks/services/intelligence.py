@@ -1603,7 +1603,7 @@ def analyze_strategic_routes(lines):
     if clockwork:
         effect = clockwork.description or ""
         converts = re.search(r"all monsters on the field become machine monsters", effect, re.I)
-        atk_bonus = re.search(r"your machine monsters gain 500 atk", effect, re.I)
+        atk_bonus = re.search(r"(?:your machine monsters|machine monsters you control) gain 500 atk", effect, re.I)
         atk_reduction = re.search(r"monsters your opponent controls lose 500 atk", effect, re.I)
         if converts or atk_bonus or atk_reduction:
             type_conversion = {

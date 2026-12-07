@@ -820,6 +820,8 @@ def analyze_functional_synergy(lines, engine_analysis, resource_analysis, struct
             item["classification"] = "complementarity_candidate"
             item["relation_type"] = "reciprocal_functional_support_candidate"
 
+    interference = analyze_interference_candidates(lines, engine_analysis)
+
     package_pairs = {
         package["name"]: package["name"]
         for package in engine_analysis.get("package_candidates", [])

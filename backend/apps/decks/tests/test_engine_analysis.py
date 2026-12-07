@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 from django.test import SimpleTestCase
 
-from apps.decks.services.intelligence import analyze_card_relationships, analyze_deck_engines, analyze_structural_compatibility, discover_combo_lines
+from apps.decks.services.intelligence import analyze_card_relationships, analyze_deck_engines, analyze_resource_profiles, analyze_structural_compatibility, discover_combo_lines
 
 
 class DeckEngineAnalysisTests(SimpleTestCase):
@@ -261,3 +261,49 @@ class DeckEngineAnalysisTests(SimpleTestCase):
             result["observed_connections"][0]["assessment"],
             "observed_textual_connection_not_validated_synergy",
         )
+
+
+class ResourceProfileTests(DeckEngineAnalysisTests):
+    def test_explicit_resource_providers_and_consumers_are_classified(self):
+        miller = self.make_card(
+            201, "Deck Miller", "Engine A",
+            "Send 1 card from your Deck to the GY.",
+        )
+        reborn = self.make_card(
+            202, "Graveyard Reborn", "Engine B",
+            "Special Summon 1 monster from your GY.",
+        )
+        discard = self.make_card(
+            203, "Hand Cost", "Engine B",
+            "Discard 1 card; draw 2 cards.",
+        )
+        reveal = self.make_card(
+            204, "Attribute Revealer", "Engine A",
+            "Reveal 1 other monster in your hand with a different Attribute as this card.",
+        )
+
+        result = analyze_resource_profiles([
+            self.line(miller), self.line(reborn), self.line(discard), self.line(reveal, quantity=2)
+        ])
+        profiles = {item["card"]["ygopro_id"]: item for item in result["profiles"]}
+
+        self.assertEqual(result["classified_cards"], 4)
+        self.assertIn("provides_gy_card", [s["kind"] for s in profiles[201]["signals"]])
+        self.assertIn("provides_field_body", [s["kind"] for s in profiles[202]["signals"]])
+        self.assertIn("consumes_hand_card", [s["kind"] for s in profiles[203]["signals"]])
+        self.assertIn("consumes_hand_monster", [s["kind"] for s in profiles[204]["signals"]])
+        self.assertEqual(profiles[204]["quantity"], 2)
+
+    def test_shared_resource_words_without_supported_operation_do_not_create_profile(self):
+        card = self.make_card(
+            205, "Generic Draw", "Engine A",
+            "Draw 2 cards. This card gains 300 ATK.",
+        )
+        result = analyze_resource_profiles([self.line(card)])
+        self.assertEqual(result["profile_count"], 0)
+        self.assertEqual(result["status"], "no_supported_resource_signals")
+
+    def test_side_deck_cards_are_excluded_from_resource_profiles(self):
+        card = self.make_card(206, "Side Reborn", "Engine A", "Special Summon 1 monster from your GY.")
+        result = analyze_resource_profiles([self.line(card, section="side")])
+        self.assertEqual(result["profiles"], [])

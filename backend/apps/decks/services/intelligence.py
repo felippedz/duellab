@@ -572,6 +572,11 @@ def analyze_deck_engines(lines):
         generic["cards"] = generic["cards"][:30]
         generic.pop("card_ids", None)
 
+    isolated_names = {item["name"] for item in isolated_archetype_cards}
+    for card_id, package_name in list(card_package_map.items()):
+        if package_name in isolated_names:
+            card_package_map[card_id] = f"Carta aislada: {package_name}"
+
     for isolated in isolated_archetype_cards:
         isolated["share_percent"] = round(isolated["copy_count"] / total * 100, 1) if total else 0
 

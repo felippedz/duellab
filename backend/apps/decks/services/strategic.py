@@ -9,7 +9,7 @@ from apps.cards.services.points import active_point_list, points_map, resolve_po
 from apps.decks.models import DeckAnalysis
 
 from .llm import StrategicProviderError, complete_json, provider_configured
-from .intelligence import analyze_card_relationships, analyze_deck_engines, analyze_deck_roles, discover_combo_lines
+from .intelligence import analyze_card_relationships, analyze_deck_engines, analyze_deck_roles, analyze_package_relationships, discover_combo_lines
 from .versioning import lines_for, run_analysis
 
 
@@ -45,6 +45,7 @@ def _local_report(version, playstyle, priority, analysis, lines, point_list):
     role_analysis = analyze_deck_roles(lines)
     engine_analysis = analyze_deck_engines(lines)
     relationship_analysis = analyze_card_relationships(lines)
+    package_relationship_analysis = analyze_package_relationships(engine_analysis, relationship_analysis)
     combo_analysis = discover_combo_lines(lines)
 
     categories = stats["category_counts"]
@@ -155,6 +156,7 @@ def _local_report(version, playstyle, priority, analysis, lines, point_list):
         "risks": [],
         "role_assessments": role_analysis["role_assessments"],
         "engine_analysis": {key: value for key, value in engine_analysis.items() if not key.startswith("_")},
+        "package_relationship_analysis": package_relationship_analysis,
         "role_analysis": {
             "role_counts": role_analysis["role_counts"],
             "activation_profile_counts": role_analysis["activation_profile_counts"],
@@ -170,7 +172,7 @@ def _local_report(version, playstyle, priority, analysis, lines, point_list):
             "Los roles locales son indicios basados en patrones del texto del efecto; el contexto, los costes y los rulings pueden cambiar su función real.",
             "El perfil autonomous_candidate solo indica que no se detectaron condiciones o costes conocidos; no demuestra que una carta sea un starter autónomo en reglas reales.",
             "No se declaran combos confirmados ni se calcula una puntuación subjetiva de fuerza del deck.",
-            "La arquitectura de motores se identifica por metadatos de arquetipo; todavía no representa una puntuación de sinergia ni una recomendación de pureza.",
+            "Los metadatos de arquetipo solo proponen paquetes candidatos; los arquetipos de una sola carta se informan como cartas aisladas. Esto no demuestra motores funcionales ni una puntuación de sinergia.",
             "La asesoría IA opcional puede ampliar el razonamiento, pero sus conclusiones siguen siendo hipótesis verificables.",
         ],
     }

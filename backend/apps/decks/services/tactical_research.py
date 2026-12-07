@@ -4,6 +4,7 @@ Search results are leads, not verified game rules or confirmed combos. Every
 record keeps its source URL and query so later phases can extract and validate it.
 """
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import requests
 from django.conf import settings
@@ -197,35 +198,41 @@ def run_tactical_research(lines, format_name="genesys", sources=None, max_result
     provider_errors = []
     source_states = {}
 
+    jobs = []
     if "youtube" in requested:
         query = next((item["query"] for item in plan["queries"] if item["source"] == "youtube"), "")
         if query:
-            try:
-                found, state = _search_youtube(query, max_results)
-                results.extend(found)
-                source_states["youtube"] = state
-            except requests.RequestException:
-                source_states["youtube"] = "error"
-                provider_errors.append("YouTube no respondió; revisa la clave, cuota y conectividad.")
-            except (ValueError, KeyError):
-                source_states["youtube"] = "invalid_response"
-                provider_errors.append("YouTube devolvió una respuesta no reconocida.")
+            jobs.append(("youtube", lambda query=query: _search_youtube(query, max_results)))
 
-    brave_sources = [source for source in requested if source in {"reddit", "forums", "facebook", "web"}]
-    for source in brave_sources:
-        query_item = next((item for item in plan["queries"] if item["source"] == source), None)
-        if not query_item:
+    for source in requested:
+        if source not in {"reddit", "forums", "facebook", "web"}:
             continue
-        try:
-            found, state = _search_brave(source, query_item["query"], max_results)
-            results.extend(found)
-            source_states[source] = state
-        except requests.RequestException:
-            source_states[source] = "error"
-            provider_errors.append(f"La búsqueda de {SOURCE_LABELS[source]} falló; revisa la clave y conectividad.")
-        except (ValueError, KeyError):
-            source_states[source] = "invalid_response"
-            provider_errors.append(f"La búsqueda de {SOURCE_LABELS[source]} devolvió una respuesta no reconocida.")
+        query_item = next((item for item in plan["queries"] if item["source"] == source), None)
+        if query_item:
+            jobs.append((source, lambda source=source, query=query_item["query"]: _search_brave(source, query, max_results)))
+
+    if jobs:
+        with ThreadPoolExecutor(max_workers=min(5, len(jobs))) as executor:
+            future_sources = {
+                executor.submit(search): source
+                for source, search in jobs
+            }
+            for future in as_completed(future_sources):
+                source = future_sources[future]
+                try:
+                    found, state = future.result()
+                    results.extend(found)
+                    source_states[source] = state
+                except requests.RequestException:
+                    source_states[source] = "error"
+                    provider_errors.append(
+                        f"La búsqueda de {SOURCE_LABELS[source]} falló; revisa la clave, cuota y conectividad."
+                    )
+                except (ValueError, KeyError):
+                    source_states[source] = "invalid_response"
+                    provider_errors.append(
+                        f"La búsqueda de {SOURCE_LABELS[source]} devolvió una respuesta no reconocida."
+                    )
 
     deduplicated = []
     seen_urls = set()

@@ -353,6 +353,29 @@ class ResourceProfileTests(SimpleTestCase):
         self.assertEqual(result["generic_resource_match_count"], 1)
         self.assertEqual(result["generic_resource_matches"][0]["consumer_operation"], "discard_from_hand")
 
+    def test_reciprocal_support_in_one_resource_class_is_not_complementarity(self):
+        a_provider = self.make_card(261, "A Mill", "Engine A", 'Send 1 "B Resource" from your Deck to the GY.')
+        b_consumer = self.make_card(262, "B Banish", "Engine B", 'Banish 1 "B Resource" from your GY.')
+        b_provider = self.make_card(263, "B Mill", "Engine B", 'Send 1 "A Resource" from your Deck to the GY.')
+        a_consumer = self.make_card(264, "A Banish", "Engine A", 'Banish 1 "A Resource" from your GY.')
+        a_resource = self.make_card(265, "A Resource", "Engine A")
+        b_resource = self.make_card(266, "B Resource", "Engine B")
+        lines = [self.line(card) for card in (a_provider, b_consumer, b_provider, a_consumer, a_resource, b_resource)]
+
+        result = analyze_functional_synergy(
+            lines, analyze_deck_engines(lines), analyze_resource_profiles(lines)
+        )
+
+        self.assertEqual(result["relation_count"], 2)
+        self.assertEqual(
+            {item["classification"] for item in result["relations"]},
+            {"support"},
+        )
+        self.assertFalse(any(
+            item["classification"] == "complementarity_candidate"
+            for item in result["relations"]
+        ))
+
     def test_explicit_summon_lock_can_flag_other_package_as_interference_candidate(self):
         lock = self.make_card(215, "Locking Effect", "Engine A", "You cannot Special Summon monsters for the rest of this turn.")
         summon = self.make_card(216, "Engine B Extender", "Engine B", "You can Special Summon this card from your hand.")

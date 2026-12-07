@@ -907,6 +907,13 @@ def _assess_resource_availability(lines, provider_signal, consumer_signal):
                 "eligible_cards": [], "detail": "El movimiento de origen no está cubierto."}
 
     selector = provider_signal.get("subject") or {}
+    evidence = provider_signal.get("evidence") or ""
+    # ATK/DEF filters are not represented in the current card selector model.
+    # Never report a deck target as eligible when such a filter was not checked.
+    if re.search(r"\\b\\d[\\d,]*\\s+(?:or less|or more|or lower|or higher)\\s+(?:atk|def)\\b", evidence, re.I):
+        return {"status": "unverified_selector", "source_zone": source_zone,
+                "eligible_card_count": None, "eligible_cards": [],
+                "detail": "El efecto incluye un filtro ATK/DEF que todavía no se valida contra los datos de las cartas."}
     if selector.get("certainty") == "unknown":
         return {"status": "unverified_selector", "source_zone": source_zone,
                 "eligible_card_count": None, "eligible_cards": [],

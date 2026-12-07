@@ -1013,6 +1013,7 @@ def analyze_functional_synergy(lines, engine_analysis, resource_analysis, struct
     relations = []
     eligibility_reviews = []
     generic_resource_matches = []
+    seen_generic = set()
     seen = set()
     for consumer in consumers:
         expected = consumer["signal"]["resource"]
@@ -1046,6 +1047,10 @@ def analyze_functional_synergy(lines, engine_analysis, resource_analysis, struct
                 _selector_has_specific_subject(provider["signal"].get("subject", {}))
                 and _selector_has_specific_subject(consumer["signal"].get("subject", {}))
             ):
+                generic_key = (provider_id, consumer_id, expected, provider["package"], consumer["package"])
+                if generic_key in seen_generic:
+                    continue
+                seen_generic.add(generic_key)
                 generic_resource_matches.append({
                     **review,
                     "classification": "generic_resource_match",

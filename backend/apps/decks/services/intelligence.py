@@ -388,6 +388,11 @@ def discover_combo_lines(lines, max_steps=4, max_lines=20):
     useful_actions = {"searches", "summons", "recovers", "returns"}
     edges = {}
     for relation in relationships:
+        # Archetype mentions are useful context, but currently do not prove
+        # that a specific in-deck card is a legal target or summon destination.
+        # Keep them in the relationship report, never use them as combo edges.
+        if relation.get("reference_kind") == "archetype":
+            continue
         source_id = relation["source"]["ygopro_id"]
         target_id = relation["target"]["ygopro_id"]
         actions = [action for action in relation["relation_types"] if action in useful_actions]
@@ -464,6 +469,7 @@ def discover_combo_lines(lines, max_steps=4, max_lines=20):
             "Costes, condiciones, zonas, OPT/HOPT y ventanas de interacción son pistas extraídas del texto, no validaciones de reglas.",
             "No se valida legalidad de objetivos, prioridad, cadenas, timing, restricciones completas ni estado real del campo.",
             "Las cartas del Side Deck no participan en las líneas.",
+            "Las relaciones inferidas por arquetipo se excluyen del grafo de combos hasta validar filtros, elegibilidad y función gramatical de cada referencia.",
         ],
     }
 

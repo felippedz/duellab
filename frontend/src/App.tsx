@@ -1363,6 +1363,9 @@ function StrategyReportView({ report, deck }: { report: StrategyReport; deck: De
         <div className="strategy-observations">
           <h3>Relaciones funcionales entre motores</h3>
           <p className="strategy-muted">Se muestran coincidencias explícitas entre recursos que una carta produce y otra consume. Son candidatos de apoyo, no combos confirmados.</p>
+          <p className="strategy-muted">
+            Relaciones detectadas: {Object.entries(report.functional_synergy_analysis?.classification_counts || {}).map(([kind, count]) => `${({ support: 'apoyo', dependency: 'dependencia', complementarity_candidate: 'complementariedad candidata', interference_candidate: 'interferencia candidata' } as Record<string, string>)[kind] || kind}: ${count}`).join(' · ') || 'ninguna'}.
+          </p>
           {report.functional_synergy_analysis?.relations.length ? (
             report.functional_synergy_analysis.relations.slice(0, 30).map((relation, index) => (
               <article className="strategy-observation" key={`${relation.provider_card.ygopro_id}-${relation.consumer_card.ygopro_id}-${index}`}>

@@ -119,6 +119,14 @@ type EngineAnalysis = { architecture: string; engine_count: number; package_cand
 type PackageRelationshipAnalysis = { observed_connections: Array<{ source_package: string; target_package: string; relationship_count: number; relation_types: string[]; reference_kinds: string[]; evidence: Array<{ source: string; target: string; text: string }>; assessment: string }>; connection_count: number; status: string; limitations: string[] }
 type StructuralCompatibilityAnalysis = { matches: Array<{ source_package: string; supporting_package: string; source_card: Card; supporting_card: Card; requirement: string; matching_attribute: string; source_attribute: string; evidence: string; assessment: string; confidence: string; copy_count: number }>; match_count: number; status: string; method: string; limitations: string[] }
 type ResourceProfileAnalysis = { profiles: Array<{ card: Card; section: string; quantity: number; signals: Array<{ kind: string; resource: string; operation: string; evidence: string }>; assessment: string }>; profile_count: number; classified_cards: number; resource_counts: Record<string, number>; method: string; status: string; limitations: string[] }
+type FunctionalSynergyAnalysis = {
+  relations: Array<{ relation_type: string; classification: string; source_package: string; target_package: string; provider_card: Card; consumer_card: Card; resource: string; provider_operation: string; consumer_operation: string; provider_evidence: string; consumer_evidence: string; provider_quantity: number; consumer_quantity: number; confidence: string; assessment: string; limitations: string[] }>
+  relation_count: number
+  package_assessments: Array<{ package_a: string; package_b: string; classification: string; assessment: string }>
+  status: string
+  method: string
+  limitations: string[]
+}
 
 type StrategyReport = {
   mode: 'local' | 'ai'
@@ -147,6 +155,7 @@ type StrategyReport = {
   package_relationship_analysis?: PackageRelationshipAnalysis
   structural_compatibility_analysis?: StructuralCompatibilityAnalysis
   resource_profile_analysis?: ResourceProfileAnalysis
+  functional_synergy_analysis?: FunctionalSynergyAnalysis
   combo_discovery: { lines: Array<{ start_card: Card; end_card: Card; cards: Card[]; engine_path?: string[]; cross_engine?: boolean; steps: Array<{ from: Card; to: Card; actions: string[]; zone_transfers: string[]; evidence: string; requirements: Array<{ kind: string; value: string; evidence: string }>; potential_interruption_windows: Array<{ kind: string; note: string }>; assessment: string }>; step_count: number; confidence: string; validation: string }>; candidate_line_count: number; starter_count: number; max_steps: number; method: string; limitations: string[] }
   recommendations: StrategyRecommendation[]
   candidate_pool_size: number
@@ -203,6 +212,17 @@ function normalizeStrategyReport(report: StrategyReport): StrategyReport {
         method: resource?.method ?? 'legacy_report',
         status: resource?.status ?? 'legacy_report',
         limitations: Array.isArray(resource?.limitations) ? resource.limitations : ['Este informe anterior no contiene perfiles de recursos. Genera un nuevo análisis.'],
+      }
+    })(),
+    functional_synergy_analysis: (() => {
+      const synergy = (report as StrategyReport & { functional_synergy_analysis?: Partial<FunctionalSynergyAnalysis> }).functional_synergy_analysis
+      return {
+        relations: Array.isArray(synergy?.relations) ? synergy.relations : [],
+        relation_count: synergy?.relation_count ?? 0,
+        package_assessments: Array.isArray(synergy?.package_assessments) ? synergy.package_assessments : [],
+        status: synergy?.status ?? 'legacy_report',
+        method: synergy?.method ?? 'legacy_report',
+        limitations: Array.isArray(synergy?.limitations) ? synergy.limitations : ['Este informe anterior no contiene relaciones funcionales entre recursos. Genera un nuevo análisis.'],
       }
     })(),
     card_relationships: {
@@ -1333,6 +1353,27 @@ function StrategyReportView({ report, deck }: { report: StrategyReport; deck: De
             {(report.resource_profile_analysis?.limitations || []).map((limitation) => <li key={limitation}>{limitation}</li>)}
           </ul>
         </div>
+        <div className="strategy-observations">
+          <h3>Relaciones funcionales entre motores</h3>
+          <p className="strategy-muted">Se muestran coincidencias explícitas entre recursos que una carta produce y otra consume. Son candidatos de apoyo, no combos confirmados.</p>
+          {report.functional_synergy_analysis?.relations.length ? (
+            report.functional_synergy_analysis.relations.slice(0, 30).map((relation, index) => (
+              <article className="strategy-observation" key={`${relation.provider_card.ygopro_id}-${relation.consumer_card.ygopro_id}-${index}`}>
+                <div className="strategy-relation-pair"><strong>{relation.source_package}</strong><span>apoya →</span><strong>{relation.target_package}</strong></div>
+                <p><strong>{relation.provider_card.name}</strong> puede producir el recurso que utiliza <strong>{relation.consumer_card.name}</strong>.</p>
+                <p>Recurso: {({ graveyard_card: 'carta en Cementerio', hand_card: 'carta en mano', hand_monster: 'monstruo en mano', monster_on_field: 'monstruo en el campo' } as Record<string, string>)[relation.resource] || relation.resource} · {relation.provider_operation} → {relation.consumer_operation}</p>
+                <details className="strategy-evidence-details"><summary>Evidencia de ambas cartas</summary><p><strong>Proveedor:</strong> {relation.provider_evidence}</p><p><strong>Consumidor:</strong> {relation.consumer_evidence}</p></details>
+                <p className="strategy-muted">Apoyo funcional candidato; faltan elegibilidad, disponibilidad, costes, timing y restricciones.</p>
+              </article>
+            ))
+          ) : <p className="strategy-empty">No se encontró una coincidencia de recursos compatible entre paquetes. Los pares permanecen sin evaluar; no se consideran incompatibles.</p>}
+          {report.functional_synergy_analysis?.package_assessments.map((pair) => (
+            <p className="strategy-muted" key={`${pair.package_a}-${pair.package_b}`}>{pair.package_a} + {pair.package_b}: {pair.assessment}</p>
+          ))}
+          <ul className="strategy-limitations">
+            {(report.functional_synergy_analysis?.limitations || []).map((limitation) => <li key={limitation}>{limitation}</li>)}
+          </ul>
+        </div>
         {report.package_relationship_analysis?.observed_connections.length ? (
           <div className="strategy-observations">
             <h3>Conexiones observadas entre paquetes</h3>
@@ -1410,6 +1451,14 @@ function StrategyReportView({ report, deck }: { report: StrategyReport; deck: De
                   ))}
                 </div>
                 <p>{line.step_count} pasos · Candidato textual (no confirmado){line.cross_engine ? ' · Conexión entre motores' : ''}</p>
+                {line.functional_support_evidence?.length ? (
+                  <details className="strategy-evidence-details">
+                    <summary>Evidencia funcional adicional ({line.functional_support_evidence.length})</summary>
+                    {line.functional_support_evidence.map((relation, relationIndex) => (
+                      <p key={relationIndex}>{relation.provider_card.name} → {relation.consumer_card.name}: recurso {relation.resource}. Esta evidencia no confirma que sea un paso de la línea.</p>
+                    ))}
+                  </details>
+                ) : null}
                 {line.engine_path?.length ? <p className="strategy-muted">Motores: {line.engine_path.join(' → ')}</p> : null}
                 {line.steps.map((step, stepIndex) => (
                   <details className="strategy-evidence-details" key={stepIndex}>

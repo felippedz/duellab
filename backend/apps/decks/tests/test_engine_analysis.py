@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 from django.test import SimpleTestCase
 
-from apps.decks.services.intelligence import analyze_deck_engines, analyze_structural_compatibility, discover_combo_lines
+from apps.decks.services.intelligence import analyze_card_relationships, analyze_deck_engines, analyze_structural_compatibility, discover_combo_lines
 
 
 class DeckEngineAnalysisTests(SimpleTestCase):

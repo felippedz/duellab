@@ -685,4 +685,4 @@ class LocalStrategicDiagnosisTests(SimpleTestCase):
 
         support = next(item for item in strengths if item["title"] == "Apoyo funcional entre cartas")
         self.assertEqual([card["ygopro_id"] for card in support["evidence"]], [201, 202])
-        self.assertIn("1 relaciones de apoyo", support["detail"])
+        self.assertIn("Se observó 1 relación de apoyo", support["detail"])

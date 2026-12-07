@@ -112,6 +112,9 @@ type CardRelationship = {
   validation: string
 }
 
+type EngineGroup = { key: string; name: string; kind: string; copy_count: number; share_percent: number; position?: string; cards: Card[] }
+type EngineAnalysis = { architecture: string; engine_count: number; main_copy_count: number; engines: EngineGroup[]; generic_support: EngineGroup | null; synergy_index: number | null; synergy_status: string; method: string; limitations: string[] }
+
 type StrategyReport = {
   mode: 'local' | 'ai'
   version: number
@@ -135,6 +138,7 @@ type StrategyReport = {
   risks: StrategyObservation[]
   role_assessments: StrategyObservation[]
   card_relationships: { relationships: CardRelationship[]; relationship_count: number; method: string; limitations: string[] }
+  engine_analysis: EngineAnalysis
   combo_discovery: { lines: Array<{ start_card: Card; end_card: Card; cards: Card[]; steps: Array<{ from: Card; to: Card; actions: string[]; zone_transfers: string[]; evidence: string; requirements: Array<{ kind: string; value: string; evidence: string }>; potential_interruption_windows: Array<{ kind: string; note: string }>; assessment: string }>; step_count: number; confidence: string; validation: string }>; candidate_line_count: number; starter_count: number; max_steps: number; method: string; limitations: string[] }
   recommendations: StrategyRecommendation[]
   candidate_pool_size: number
@@ -154,6 +158,7 @@ function normalizeStrategyReport(report: StrategyReport): StrategyReport {
     role_assessments: Array.isArray(report.role_assessments) ? report.role_assessments : [],
     recommendations: Array.isArray(report.recommendations) ? report.recommendations : [],
     limitations: Array.isArray(report.limitations) ? report.limitations : [],
+    engine_analysis: (report as StrategyReport & { engine_analysis?: EngineAnalysis }).engine_analysis ?? { architecture: 'unclassified', engine_count: 0, main_copy_count: 0, engines: [], generic_support: null, synergy_index: null, synergy_status: 'legacy_report', method: 'legacy_report', limitations: ['Este informe anterior no contiene identificación de motores. Genera un nuevo análisis.'] },
     card_relationships: {
       relationships: Array.isArray(legacy.card_relationships?.relationships)
         ? legacy.card_relationships.relationships
@@ -1208,6 +1213,31 @@ function StrategyReportView({ report, deck }: { report: StrategyReport; deck: De
 
       <section className="panel strategy-section">
         <div className="strategy-section-heading">
+          <span className="eyebrow">ARQUITECTURA DEL DECK</span>
+          <h2>Motores identificados</h2>
+          <p>{report.engine_analysis.architecture === 'hybrid' ? 'Construcción híbrida' : report.engine_analysis.architecture === 'single_engine' ? 'Motor único identificado' : 'Sin motor de arquetipo identificado'} · {report.engine_analysis.engine_count} motores · {report.engine_analysis.main_copy_count} copias reconocidas.</p>
+        </div>
+        {report.engine_analysis.engines.length ? (
+          <div className="strategy-observations">
+            {report.engine_analysis.engines.map((engine) => (
+              <article className="strategy-observation" key={engine.key}>
+                <div className="strategy-relation-pair"><strong>{engine.name}</strong><span>{engine.position === 'primary' ? 'Principal por cantidad' : engine.position === 'co_primary' ? 'Co-principal por cantidad' : 'Secundario por cantidad'}</span></div>
+                <p>{engine.copy_count} copias · {engine.share_percent}% del Main Deck · {engine.cards.length} cartas distintas</p>
+              </article>
+            ))}
+            {report.engine_analysis.generic_support && (
+              <article className="strategy-observation">
+                <strong>Soporte genérico</strong>
+                <p>{report.engine_analysis.generic_support.copy_count} copias · {report.engine_analysis.generic_support.share_percent}% del Main Deck. No se clasifica como motor independiente.</p>
+              </article>
+            )}
+          </div>
+        ) : <p className="strategy-empty">No hay metadatos de arquetipo suficientes para identificar motores. Las cartas siguen participando en el resto del análisis.</p>}
+        <p className="strategy-muted">La sinergia porcentual aún no se calcula: primero se deben validar conexiones, dependencias e interferencias. No se penaliza la construcción híbrida ni se recomienda jugar puro por defecto.</p>
+      </section>
+
+      <section className="panel strategy-section">
+        <div className="strategy-section-heading">
           <span className="eyebrow">CONEXIONES TEXTUALES</span>
           <h2>Relaciones entre cartas</h2>
           <p>{report.card_relationships.relationships.filter((relation) => relation.reference_kind !== 'archetype').length} menciones directas · {report.card_relationships.relationships.filter((relation) => relation.reference_kind === 'archetype').length} inferencias por arquetipo.</p>
@@ -1264,7 +1294,8 @@ function StrategyReportView({ report, deck }: { report: StrategyReport; deck: De
                     </Fragment>
                   ))}
                 </div>
-                <p>{line.step_count} pasos · Candidato textual (no confirmado)</p>
+                <p>{line.step_count} pasos · Candidato textual (no confirmado){line.cross_engine ? ' · Conexión entre motores' : ''}</p>
+                {line.engine_path?.length ? <p className="strategy-muted">Motores: {line.engine_path.join(' → ')}</p> : null}
                 {line.steps.map((step, stepIndex) => (
                   <details className="strategy-evidence-details" key={stepIndex}>
                     <summary>

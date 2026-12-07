@@ -183,6 +183,24 @@ def _relationship_zone_transfers(clause, reference_start):
             transfers.append(transfer)
     return transfers
 
+def _archetype_reference_is_action_target(clause, reference_start, action_match):
+    """Accept archetype mentions only when they occupy the action's target slot.
+
+    This rejects material/condition mentions such as
+    'Special Summon this card ... using 3 "Archetype" monsters'.
+    """
+    action = action_match.group(1).casefold()
+    prefix = clause[action_match.start():reference_start]
+    patterns = {
+        "searches": r"^add\s+(?:(?:up to)\s+)?(?:(?:\d+|one|a|an)\s+)?$",
+        "recovers": r"^(?:add|return)\s+(?:(?:up to)\s+)?(?:(?:\d+|one|a|an)\s+)?$",
+        "summons": r"^(?:special|normal) summon\s+(?:(?:up to)\s+)?(?:(?:\d+|one|a|an)\s+)?$",
+        "sends_to_gy": r"^send\s+(?:(?:up to)\s+)?(?:(?:\d+|one|a|an)\s+)?$",
+    }
+    pattern = patterns.get(action)
+    return bool(pattern and re.match(pattern, prefix, re.I))
+
+
 def analyze_card_relationships(lines):
     """Find explicit card-name references and classify actions in the same effect clause.
 
@@ -265,7 +283,11 @@ def analyze_card_relationships(lines):
             )
             for match in pattern.finditer(effect):
                 clause, reference_start = _effect_clause_for_reference(effect, match)
-                action_matches = _relationship_action_matches(clause, reference_start)
+                action_matches = [
+                    (name, action_match)
+                    for name, action_match in _relationship_action_matches(clause, reference_start)
+                    if _archetype_reference_is_action_target(clause, reference_start, action_match)
+                ]
                 if not action_matches:
                     continue
                 relation_types = list(dict.fromkeys(name for name, _ in action_matches))
@@ -276,6 +298,10 @@ def analyze_card_relationships(lines):
                      if re.search(r"\b" + category + r"\b", selector_text, re.I)),
                     None,
                 )
+                # Without an explicit card category, archetype metadata alone is
+                # insufficient to decide whether a card belongs to the selector.
+                if not required_category:
+                    continue
                 for target in targets:
                     if target.ygopro_id == source.ygopro_id:
                         continue
@@ -311,7 +337,8 @@ def analyze_card_relationships(lines):
         "limitations": [
             "Detecta nombres literales del Main y Extra Deck y exige que el nombre quede dentro del fragmento textual de la acción.",
             "Separa alternativas indicadas con viñetas y segmentos delimitados por puntuación para evitar mezclar acciones distintas.",
-            "Las relaciones por arquetipo se infieren por metadatos y filtros textuales simples; no validan todos los requisitos del efecto, costes, condiciones, timing, objetivos legales ni rulings.",
+            "Las relaciones por arquetipo solo se infieren cuando la mención ocupa el objeto de una acción y declara categoría (monster/spell/trap); menciones como materiales o costes se excluyen.",
+            "Los filtros adicionales (nivel, atributo, tipo, zona, cantidad y condiciones) todavía no se validan de forma completa; una referencia inferida sigue siendo una hipótesis.",
         ],
     }
 

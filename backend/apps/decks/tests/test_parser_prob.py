@@ -413,6 +413,31 @@ class CardRelationshipTests(SimpleTestCase):
 
         self.assertEqual(result["relationship_count"], 0)
 
+    def test_combo_discovery_excludes_archetype_inferred_edges(self):
+        from types import SimpleNamespace
+        from apps.decks.services.intelligence import discover_combo_lines
+
+        def make_card(card_id, name, description="", archetype=""):
+            return SimpleNamespace(
+                ygopro_id=card_id, pk=card_id, name=name, description=description,
+                card_type="Effect Monster", category="monster", attribute="", race="", level=None,
+                atk=None, def_value=None, archetype=archetype, image_small_url="", is_extra_deck=False,
+            )
+
+        starter = make_card(
+            7051, "U.A. Self Summoner",
+            'You can Special Summon this card from your hand by returning 1 "U.A." monster you control to the hand.',
+            archetype="U.A.",
+        )
+        other_ua = make_card(7052, "U.A. Midfielder", archetype="U.A.")
+        result = discover_combo_lines([
+            SimpleNamespace(card=starter, section="main", quantity=3),
+            SimpleNamespace(card=other_ua, section="main", quantity=2),
+        ])
+
+        self.assertEqual(result["candidate_line_count"], 0)
+        self.assertEqual(result["lines"], [])
+
     def test_combo_discovery_builds_two_step_candidate_from_starter(self):
         from types import SimpleNamespace
         from apps.decks.services.intelligence import discover_combo_lines

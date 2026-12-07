@@ -923,7 +923,7 @@ def _assess_resource_availability(lines, provider_signal, consumer_signal):
     for line in lines:
         if not line.card or line.section not in {"main", "extra"}:
             continue
-        if source_zone == "deck" and line.section != "main":
+        if source_zone in {"deck", "hand"} and line.section != "main":
             continue
         card = line.card
         if selector.get("scope") == "self_only" or selector.get("certainty") in {"resolved_self", "resolved_named_card"}:

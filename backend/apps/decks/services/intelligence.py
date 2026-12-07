@@ -588,6 +588,8 @@ RESOURCE_SIGNAL_PATTERNS = (
      re.compile(r"\bsend\b.{0,100}\bfrom your hand to (?:the )?(?:gy|graveyard)\b", re.I)),
     ("provides_hand_card", "hand_card", "gy_to_hand",
      re.compile(r"\b(?:add|return)\b.{0,120}\bfrom your (?:gy|graveyard) to (?:your )?hand\b", re.I)),
+    ("provides_hand_card", "hand_card", "deck_to_hand",
+     re.compile(r"\badd\b.{0,120}\bfrom your deck to your hand\b", re.I)),
     ("provides_field_body", "monster_on_field", "gy_to_field",
      re.compile(r"\bspecial summon\b.{0,120}\bfrom your (?:gy|graveyard)\b", re.I)),
     ("provides_field_body", "monster_on_field", "hand_to_field",
@@ -601,6 +603,10 @@ RESOURCE_SIGNAL_PATTERNS = (
      re.compile(r"\bbanish\b.{0,100}\bfrom your (?:gy|graveyard)\b", re.I)),
     ("consumes_gy_card", "graveyard_card", "target_from_gy",
      re.compile(r"\btarget\b.{0,100}\bin your (?:gy|graveyard)\b", re.I)),
+    ("consumes_field_monster", "monster_on_field", "tribute_field_monster",
+     re.compile(r"\btribute\b.{0,100}\bmonster you control\b", re.I)),
+    ("consumes_field_monster", "monster_on_field", "send_field_monster_to_gy",
+     re.compile(r"\bsend\b.{0,100}\bmonster you control\b.{0,80}\bto (?:the )?(?:gy|graveyard)\b", re.I)),
 )
 
 

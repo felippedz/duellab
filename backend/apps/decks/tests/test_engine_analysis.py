@@ -150,7 +150,9 @@ class DeckEngineAnalysisTests(SimpleTestCase):
         ua_support = self.make_card(81, "U.A. Support", "U.A.")
         ua_support.attribute = "EARTH"
         ua_second = self.make_card(83, "U.A. Second Support", "U.A.")
-        ua_second.attribute = "EARTH"
+        # Keep the second distinct U.A. card for package classification, but make
+        # it ineligible for this different-Attribute reveal requirement.
+        ua_second.attribute = "FIRE"
         vs_source.attribute = "FIRE"
         lines = [
             self.line(vs_source),

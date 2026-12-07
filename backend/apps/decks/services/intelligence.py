@@ -1554,17 +1554,21 @@ def analyze_strategic_routes(lines):
             r"destroys? an opponent'?s monster by battle.{0,400}detach\s+1 material.{0,400}special summon\s+1 machine xyz monster.{0,200}rank\s+(?:is\s+)?10 or higher",
             number_text, re.I | re.S
         )
+        # Urgent Schedule itself is a Spell Card, but incomplete test/import data can
+        # classify it as a generic Level 4 Machine monster. Never count the enabler
+        # as one of the bodies it summons or as the separate second Level 4 body.
+        body_lines = [line for line in main if line.card is not urgent]
         low_machine_level4 = [
-            line for line in main
+            line for line in body_lines
             if is_monster(line.card) and is_machine(line.card)
             and getattr(line.card, "level", None) == 4
         ]
         other_level4 = [
-            line for line in main
+            line for line in body_lines
             if is_monster(line.card) and getattr(line.card, "level", None) == 4
         ]
         high_machine = [
-            line for line in main
+            line for line in body_lines
             if is_monster(line.card) and is_machine(line.card)
             and (getattr(line.card, "level", None) or 0) >= 5
         ]

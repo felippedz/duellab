@@ -320,7 +320,7 @@ class ResourceProfileTests(SimpleTestCase):
         self.assertEqual(result["profiles"], [])
 
 
-    def test_cross_package_resource_provider_consumer_is_reported_as_support(self):
+    def test_broad_graveyard_zone_match_is_retained_but_not_promoted_to_support(self):
         provider = self.make_card(211, "GY Setup", "Engine A", "Send 1 card from your Deck to the GY.")
         consumer = self.make_card(212, "GY Cost", "Engine B", "Banish 1 card from your GY.")
         filler_a = self.make_card(213, "Engine A Body", "Engine A", "This card gains 100 ATK.")
@@ -330,12 +330,28 @@ class ResourceProfileTests(SimpleTestCase):
         resources = analyze_resource_profiles(lines)
 
         result = analyze_functional_synergy(lines, engines, resources)
-        self.assertEqual(result["relation_count"], 1)
-        relation = result["relations"][0]
-        self.assertEqual(relation["classification"], "support")
-        self.assertEqual(relation["resource"], "graveyard_card")
-        self.assertEqual(relation["provider_card"]["ygopro_id"], 211)
-        self.assertEqual(relation["consumer_card"]["ygopro_id"], 212)
+        self.assertEqual(result["relation_count"], 0)
+        self.assertEqual(result["generic_resource_match_count"], 1)
+        match = result["generic_resource_matches"][0]
+        self.assertEqual(match["classification"], "generic_resource_match")
+        self.assertEqual(match["provider_card"]["ygopro_id"], 211)
+        self.assertEqual(match["consumer_card"]["ygopro_id"], 212)
+
+    def test_generic_hand_search_is_not_promoted_as_support_for_unrestricted_discard_cost(self):
+        provider = self.make_card(
+            251, "Machine Searcher", "Engine A",
+            "Add 1 EARTH Machine monster from your Deck to your hand."
+        )
+        consumer = self.make_card(252, "Discard Searcher", "Engine B", "Discard 1 card; add 1 card from your Deck to your hand.")
+        filler_a = self.make_card(253, "Engine A Body", "Engine A")
+        filler_b = self.make_card(254, "Engine B Body", "Engine B")
+        lines = [self.line(card) for card in (provider, consumer, filler_a, filler_b)]
+        result = analyze_functional_synergy(
+            lines, analyze_deck_engines(lines), analyze_resource_profiles(lines)
+        )
+        self.assertEqual(result["relation_count"], 0)
+        self.assertEqual(result["generic_resource_match_count"], 1)
+        self.assertEqual(result["generic_resource_matches"][0]["consumer_operation"], "discard_from_hand")
 
     def test_explicit_summon_lock_can_flag_other_package_as_interference_candidate(self):
         lock = self.make_card(215, "Locking Effect", "Engine A", "You cannot Special Summon monsters for the rest of this turn.")
@@ -516,7 +532,8 @@ class ResourceProfileTests(SimpleTestCase):
         combo = {"lines": [], "limitations": []}
 
         result = annotate_combo_functional_evidence(combo, functional)
-        self.assertEqual(len(result["functional_link_candidates"]), 1)
+        self.assertEqual(len(result["functional_link_candidates"]), 0)
+        self.assertEqual(len(result["generic_resource_candidates"]), 1)
         self.assertEqual(result["lines"], [])
         self.assertIn("no son combos ejecutables confirmados", result["limitations"][-1])
 
@@ -585,7 +602,7 @@ class LocalStrategicDiagnosisTests(SimpleTestCase):
         role_analysis = {
             "role_counts": {"starter": 3, "draw": 2, "interaction": 5},
             "role_assessments": [
-                {"title": "Starter", "roles": ["starter"], "evidence": [starter_card]},
+                {"title": "Starter", "roles": ["starter", "draw"], "evidence": [starter_card]},
                 {"title": "Draw", "roles": ["draw"], "evidence": [draw_card]},
             ],
             "activation_profile_counts": {"conditional": 4},
@@ -600,6 +617,7 @@ class LocalStrategicDiagnosisTests(SimpleTestCase):
         self.assertEqual(strengths[0]["title"], "Funciones alineadas con la prioridad")
         self.assertIn("3 copias con señales de inicio", strengths[0]["detail"])
         self.assertEqual([card["ygopro_id"] for card in strengths[0]["evidence"]], [101, 102])
+        self.assertEqual(len({card["ygopro_id"] for card in strengths[0]["evidence"]}), len(strengths[0]["evidence"]))
         self.assertTrue(any(item["title"] == "Descubrimiento de secuencias incompleto" for item in risks))
         self.assertTrue(any(item["title"] == "Requisitos y costes por revisar" for item in risks))
 

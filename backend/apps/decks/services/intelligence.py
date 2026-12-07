@@ -183,13 +183,13 @@ def _relationship_zone_transfers(clause, reference_start):
             transfers.append(transfer)
     return transfers
 
-def _archetype_reference_is_action_target(clause, reference_start, action_match):
+def _archetype_reference_is_action_target(clause, reference_start, action_name, action_match):
     """Accept archetype mentions only when they occupy the action's target slot.
 
     This rejects material/condition mentions such as
     'Special Summon this card ... using 3 "Archetype" monsters'.
     """
-    action = action_match.group(1).casefold()
+    action = action_name.casefold()
     prefix = clause[action_match.start():reference_start]
     patterns = {
         "searches": r"^add\s+(?:(?:up to)\s+)?(?:(?:\d+|one|a|an)\s+)?$",
@@ -286,7 +286,7 @@ def analyze_card_relationships(lines):
                 action_matches = [
                     (name, action_match)
                     for name, action_match in _relationship_action_matches(clause, reference_start)
-                    if _archetype_reference_is_action_target(clause, reference_start, action_match)
+                    if _archetype_reference_is_action_target(clause, reference_start, name, action_match)
                 ]
                 if not action_matches:
                     continue

@@ -124,6 +124,8 @@ type FunctionalSynergyAnalysis = {
   relation_count: number
   eligibility_reviews: Array<{ provider_card: Card; consumer_card: Card; provider_package: string; consumer_package: string; resource: string; eligibility: string; evidence: string[]; provider_subject: Record<string, unknown>; consumer_subject: Record<string, unknown> }>
   eligibility_review_count: number
+  generic_resource_matches: Array<{ provider_card: Card; consumer_card: Card; provider_package: string; consumer_package: string; resource: string; classification: string; provider_operation: string; consumer_operation: string; provider_evidence: string; consumer_evidence: string; resource_availability?: { status: string; source_zone: string | null; eligible_card_count: number | null; eligible_cards: Array<{ card: Card; quantity: number }>; detail: string }; assessment: string }>
+  generic_resource_match_count: number
   ineligible_resource_match_count: number
   unverified_resource_match_count: number
   interference_candidates: Array<{ relation_type: string; classification: string; source_package: string; target_package: string; restricting_card: Card; potentially_affected_card: Card; restriction_evidence: string; affected_card_evidence: string; confidence: string; assessment: string }>
@@ -228,6 +230,8 @@ function normalizeStrategyReport(report: StrategyReport): StrategyReport {
         relation_count: synergy?.relation_count ?? 0,
         eligibility_reviews: Array.isArray(synergy?.eligibility_reviews) ? synergy.eligibility_reviews : [],
         eligibility_review_count: synergy?.eligibility_review_count ?? 0,
+        generic_resource_matches: Array.isArray(synergy?.generic_resource_matches) ? synergy.generic_resource_matches : [],
+        generic_resource_match_count: synergy?.generic_resource_match_count ?? 0,
         ineligible_resource_match_count: synergy?.ineligible_resource_match_count ?? 0,
         unverified_resource_match_count: synergy?.unverified_resource_match_count ?? 0,
         interference_candidates: Array.isArray(synergy?.interference_candidates) ? synergy.interference_candidates : [],
@@ -1389,6 +1393,25 @@ function StrategyReportView({ report, deck }: { report: StrategyReport; deck: De
               </article>
             ))
           ) : <p className="strategy-empty">No se encontró una coincidencia de recursos compatible entre paquetes. Los pares permanecen sin evaluar; no se consideran incompatibles.</p>}
+          {report.functional_synergy_analysis?.generic_resource_matches.length ? (
+            <div className="strategy-observations">
+              <h4>Coincidencias genéricas de recursos (no son apoyo confirmado)</h4>
+              <p className="strategy-muted">
+                {report.functional_synergy_analysis.generic_resource_match_count} coincidencias comparten una zona o clase de recurso, pero al menos un efecto no identifica qué carta o categoría concreta necesita. Se conservan como pistas secundarias y no cuentan como apoyo ni complementariedad.
+              </p>
+              {report.functional_synergy_analysis.generic_resource_matches.slice(0, 20).map((item, index) => (
+                <article className="strategy-observation" key={`generic-resource-${item.provider_card.ygopro_id}-${item.consumer_card.ygopro_id}-${index}`}>
+                  <p><strong>{item.provider_card.name}</strong> → <strong>{item.consumer_card.name}</strong></p>
+                  <p className="strategy-muted">{item.provider_package} → {item.consumer_package} · {item.resource} · coincidencia genérica</p>
+                  <details className="strategy-evidence-details"><summary>Ver textos y disponibilidad</summary>
+                    <p><strong>Produce:</strong> {item.provider_evidence}</p>
+                    <p><strong>Consume/requiere:</strong> {item.consumer_evidence}</p>
+                    {item.resource_availability ? <p>{item.resource_availability.detail}</p> : null}
+                  </details>
+                </article>
+              ))}
+            </div>
+          ) : null}
           {report.functional_synergy_analysis?.eligibility_reviews.length ? (
             <div className="strategy-observations">
               <h4>Coincidencias de recursos descartadas o no verificadas</h4>

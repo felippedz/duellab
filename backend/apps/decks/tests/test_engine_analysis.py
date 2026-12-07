@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 from django.test import SimpleTestCase
 
-from apps.decks.services.intelligence import analyze_card_relationships, analyze_deck_engines, analyze_resource_profiles, analyze_structural_compatibility, discover_combo_lines
+from apps.decks.services.intelligence import analyze_card_relationships, analyze_deck_engines, analyze_functional_synergy, analyze_resource_profiles, analyze_structural_compatibility, discover_combo_lines
 
 
 class DeckEngineAnalysisTests(SimpleTestCase):
@@ -318,3 +318,45 @@ class ResourceProfileTests(SimpleTestCase):
         card = self.make_card(206, "Side Reborn", "Engine A", "Special Summon 1 monster from your GY.")
         result = analyze_resource_profiles([self.line(card, section="side")])
         self.assertEqual(result["profiles"], [])
+
+
+    def test_cross_package_resource_provider_consumer_is_reported_as_support(self):
+        provider = self.make_card(211, "GY Setup", "Engine A", "Send 1 card from your Deck to the GY.")
+        consumer = self.make_card(212, "GY Cost", "Engine B", "Banish 1 card from your GY.")
+        filler_a = self.make_card(213, "Engine A Body", "Engine A", "This card gains 100 ATK.")
+        filler_b = self.make_card(214, "Engine B Body", "Engine B", "This card gains 100 ATK.")
+        lines = [self.line(card) for card in (provider, consumer, filler_a, filler_b)]
+        engines = analyze_deck_engines(lines)
+        resources = analyze_resource_profiles(lines)
+
+        result = analyze_functional_synergy(lines, engines, resources)
+        self.assertEqual(result["relation_count"], 1)
+        relation = result["relations"][0]
+        self.assertEqual(relation["classification"], "support")
+        self.assertEqual(relation["resource"], "graveyard_card")
+        self.assertEqual(relation["provider_card"]["ygopro_id"], 211)
+        self.assertEqual(relation["consumer_card"]["ygopro_id"], 212)
+
+    def test_explicit_summon_lock_can_flag_other_package_as_interference_candidate(self):
+        lock = self.make_card(215, "Locking Effect", "Engine A", "You cannot Special Summon monsters for the rest of this turn.")
+        summon = self.make_card(216, "Engine B Extender", "Engine B", "You can Special Summon this card from your hand.")
+        filler_a = self.make_card(217, "Engine A Body", "Engine A", "This card gains 100 ATK.")
+        filler_b = self.make_card(218, "Engine B Body", "Engine B", "This card gains 100 ATK.")
+        lines = [self.line(card) for card in (lock, summon, filler_a, filler_b)]
+        engines = analyze_deck_engines(lines)
+        result = analyze_functional_synergy(lines, engines, analyze_resource_profiles(lines))
+
+        self.assertEqual(result["interference_candidate_count"], 1)
+        self.assertEqual(result["interference_candidates"][0]["classification"], "interference_candidate")
+        self.assertEqual(result["interference_candidates"][0]["potentially_affected_card"]["ygopro_id"], 216)
+
+    def test_summon_lock_with_explicit_exception_is_not_assumed_to_conflict(self):
+        lock = self.make_card(219, "Restricted Effect", "Engine A", "You cannot Special Summon monsters, except Engine A monsters.")
+        summon = self.make_card(220, "Engine B Extender", "Engine B", "You can Special Summon this card from your hand.")
+        filler_a = self.make_card(221, "Engine A Body", "Engine A", "This card gains 100 ATK.")
+        filler_b = self.make_card(222, "Engine B Body", "Engine B", "This card gains 100 ATK.")
+        lines = [self.line(card) for card in (lock, summon, filler_a, filler_b)]
+        engines = analyze_deck_engines(lines)
+        result = analyze_functional_synergy(lines, engines, analyze_resource_profiles(lines))
+
+        self.assertEqual(result["interference_candidate_count"], 0)

@@ -1177,11 +1177,42 @@ function StrategyReportView({ report, deck }: { report: StrategyReport; deck: De
         </article>
       </section>
 
-      <StrategyObservationSection
-        title="Funciones detectadas en las cartas"
-        items={report.role_assessments}
-        empty="No se detectaron señales textuales suficientes para sugerir funciones."
-      />
+      <section className="panel strategy-section">
+        <div className="strategy-section-heading">
+          <span className="eyebrow">CONEXIONES TEXTUALES</span>
+          <h2>Relaciones entre cartas</h2>
+          <p>{report.card_relationships.relationships.filter((relation) => relation.reference_kind !== 'archetype').length} menciones directas · {report.card_relationships.relationships.filter((relation) => relation.reference_kind === 'archetype').length} inferencias por arquetipo.</p>
+        </div>
+        {report.card_relationships.relationships.some((relation) => relation.reference_kind !== 'archetype') ? (
+          <div className="strategy-observations">
+            {report.card_relationships.relationships.filter((relation) => relation.reference_kind !== 'archetype').slice(0, 12).map((relation, index) => (
+              <article className="strategy-observation" key={`${relation.source.ygopro_id}-${relation.target.ygopro_id}-${index}`}>
+                <div className="strategy-relation-pair"><strong>{relation.source.name}</strong><span>→</span><strong>{relation.target.name}</strong></div>
+                <p>{relation.relation_types.length ? relation.relation_types.map((type) => relationLabels[type] || type).join(' · ') : 'Mención directa sin acción clasificada'}{relation.zone_transfers?.length ? ` · ${relation.zone_transfers.map((transfer) => zoneTransferLabels[transfer] || transfer).join(' · ')}` : ''}</p>
+                <details className="strategy-evidence-details"><summary>Ver texto de respaldo</summary><p>{relation.evidence}</p></details>
+              </article>
+            ))}
+          </div>
+        ) : <p className="strategy-empty">No se encontraron menciones directas entre cartas del deck.</p>}
+        {report.card_relationships.relationships.some((relation) => relation.reference_kind === 'archetype') && (
+          <details className="strategy-inferred-relations">
+            <summary>Ver relaciones inferidas por arquetipo ({report.card_relationships.relationships.filter((relation) => relation.reference_kind === 'archetype').length})</summary>
+            <p className="strategy-muted">Son posibilidades basadas en el arquetipo; no verifican filtros ni requisitos completos.</p>
+            <div className="strategy-observations">
+              {report.card_relationships.relationships.filter((relation) => relation.reference_kind === 'archetype').slice(0, 10).map((relation, index) => (
+                <article className="strategy-observation" key={`inferred-${relation.source.ygopro_id}-${relation.target.ygopro_id}-${index}`}>
+                  <div className="strategy-relation-pair"><strong>{relation.source.name}</strong><span>→</span><strong>{relation.target.name}</strong></div>
+                  <p>{relation.relation_types.map((type) => relationLabels[type] || type).join(' · ')}</p>
+                  <details className="strategy-evidence-details"><summary>Ver texto de respaldo</summary><p>{relation.evidence}</p></details>
+                </article>
+              ))}
+            </div>
+          </details>
+        )}
+        <ul className="strategy-limitations">
+          {report.card_relationships.limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}
+        </ul>
+      </section>
 
       <section className="panel strategy-section">
         <div className="strategy-section-heading">

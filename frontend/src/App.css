@@ -2475,3 +2475,23 @@
   color: #39434d;
   font-size: 11px;
 }
+
+
+.combo-visual-arrow {
+  align-self: center;
+  flex: 0 0 auto;
+  padding-bottom: 22px;
+  color: #8b959f;
+  font-size: 19px;
+}
+
+.combo-step-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  vertical-align: middle;
+}
+
+.combo-step-heading > span:nth-child(2) {
+  font-weight: 600;
+}

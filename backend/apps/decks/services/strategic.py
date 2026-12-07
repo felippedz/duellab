@@ -89,26 +89,57 @@ def _local_strategic_observations(lines, role_analysis, functional_analysis, com
         })
 
     relations = functional_analysis.get("relations", [])
-    if relations:
+    support_relations = [
+        relation for relation in relations
+        if relation.get("classification") in {"support", "complementarity_candidate"}
+    ]
+    dependency_relations = [
+        relation for relation in relations
+        if relation.get("classification") == "dependency"
+    ]
+
+    def unique_relation_evidence(items, limit=6):
         evidence = []
-        seen = set()
-        for relation in relations:
+        seen_ids = set()
+        for relation in items:
             for key in ("provider_card", "consumer_card"):
                 card = relation.get(key)
-                if isinstance(card, dict) and card.get("ygopro_id") not in seen:
-                    seen.add(card.get("ygopro_id"))
+                card_id = card.get("ygopro_id") if isinstance(card, dict) else None
+                if card_id is not None and card_id not in seen_ids:
+                    seen_ids.add(card_id)
                     evidence.append(card)
-                if len(evidence) >= 6:
-                    break
-            if len(evidence) >= 6:
-                break
+                if len(evidence) >= limit:
+                    return evidence
+        return evidence
+
+    if support_relations:
+        evidence = unique_relation_evidence(support_relations)
+        support_count = len(support_relations)
+        complementarity_count = sum(
+            relation.get("classification") == "complementarity_candidate"
+            for relation in support_relations
+        )
         strengths.append({
             "title": "Apoyo funcional entre cartas",
             "detail": (
-                f"{'Se observó' if functional_analysis.get('relation_count', len(relations)) == 1 else 'Se observaron'} {functional_analysis.get('relation_count', len(relations))} {'relación' if functional_analysis.get('relation_count', len(relations)) == 1 else 'relaciones'} con selectores funcionales concretos. "
-                "Son apoyos candidatos; todavía deben comprobarse disponibilidad simultánea, costes, timing y secuencia."
+                f"Se observaron {support_count} relaciones de apoyo con selectores funcionales concretos"
+                + (
+                    f", incluidas {complementarity_count} clasificadas como complementariedad candidata"
+                    if complementarity_count else ""
+                )
+                + ". Son hipótesis de apoyo; todavía deben comprobarse disponibilidad simultánea, costes, timing y secuencia."
             ),
             "evidence": evidence,
+        })
+
+    if dependency_relations:
+        strengths.append({
+            "title": "Requisitos estructurales aprovechables",
+            "detail": (
+                f"Se detectaron {len(dependency_relations)} coincidencias con requisitos estructurales reconocidos. "
+                "La carta de apoyo debe estar disponible en la zona requerida; no se confirma la activación."
+            ),
+            "evidence": unique_relation_evidence(dependency_relations),
         })
 
     if combo_analysis.get("candidate_line_count", 0) == 0 and combo_analysis.get("starter_count", 0):

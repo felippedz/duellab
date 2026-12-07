@@ -23,11 +23,13 @@ ROLE_PATTERNS = {
         re.compile(r"\bspecial summon\b.{0,100}\bfrom your gy\b", re.I),
     ),
     "interaction": (
-        re.compile(r"\bnegate the activation\b", re.I),
-        re.compile(r"\bnegate its effects?\b", re.I),
-        re.compile(r"\bnegate that effect\b", re.I),
-        re.compile(r"\bdestroy that card\b", re.I),
-        re.compile(r"\bbanish\b.{0,100}\byour opponent\b", re.I),
+        # Restrict this role to clear interruption language. Generic destruction
+        # can be removal on the controller's own turn, not necessarily interaction.
+        re.compile(r"\bnegate (?:the )?activation\b", re.I),
+        re.compile(r"\bnegate (?:its|that|the) effect\b", re.I),
+        re.compile(r"\bdestroy\b.{0,100}\byour opponent controls\b", re.I),
+        re.compile(r"\bbanish\b.{0,100}\byour opponent controls\b", re.I),
+        re.compile(r"\bnegate the effects? of\b", re.I),
     ),
     "protection": (
         re.compile(r"\bcannot be destroyed by\b", re.I),
@@ -52,11 +54,18 @@ CONDITION_PATTERNS = (
     ("requires_graveyard_setup", re.compile(r"\bif you have\b.{0,100}\bin your (?:gy|graveyard)\b", re.I)),
     ("requires_opponent_action", re.compile(r"\bif your opponent\b.{0,100}", re.I)),
     ("requires_prior_summon", re.compile(r"\bif you have (?:normal|special) summoned\b.{0,100}", re.I)),
+    ("requires_summon_event", re.compile(
+        r"\b(?:if|when|whenever)\b.{0,140}\b(?:is|are) (?:normal or special |normal |special )?summoned\b.{0,100}", re.I
+    )),
+    ("requires_card_summon", re.compile(
+        r"\b(?:if|when) this card is (?:normal or special |normal |special )?summoned\b.{0,100}", re.I
+    )),
+    ("requires_turn_or_phase", re.compile(r"\b(?:during|at the start of) (?:your|your opponent's) (?:turn|main phase|battle phase)\b", re.I)),
     ("requires_archetype_or_card", re.compile(r"\bif you control a[n]?\b.{0,100}\b(?:monster|card)\b", re.I)),
 )
 COST_PATTERNS = (
     ("discard", re.compile(r"\bdiscard\s+(?:(?:1|one|a)\s+)?cards?\b.{0,70}", re.I)),
-    ("pay_lp", re.compile(r"\bpay\s+\d+\s+lp\b", re.I)),
+    ("pay_lp", re.compile(r"\bpay\s+(?:(?:up to|half of)\s+)?(?:\d[\d,]*|half your)\s+lp\b", re.I)),
     ("tribute", re.compile(r"\btribute\s+(?:this card|1|one|a)\b.{0,70}", re.I)),
     ("banish_as_cost", re.compile(r"\bbanish\s+(?:this card|1|one|a|\d+)\b.{0,70}", re.I)),
     ("send_as_cost", re.compile(r"\bsend\s+(?:this card|1|one|a)\s+to the gy\b.{0,70}", re.I)),
@@ -67,6 +76,8 @@ EXTERNAL_DEPENDENCY_PATTERNS = (
     ("requires_graveyard_resource", re.compile(r"\b(?:if you have|if there is)\b.{0,80}\b(?:gy|graveyard)\b", re.I)),
     ("requires_opponent_action", re.compile(r"\bif your opponent\b", re.I)),
     ("requires_prior_summon", re.compile(r"\bif you have (?:normal|special) summoned\b", re.I)),
+    ("requires_summon_event", re.compile(r"\b(?:if|when|whenever)\b.{0,140}\b(?:is|are) (?:normal or special |normal |special )?summoned\b", re.I)),
+    ("requires_turn_or_phase", re.compile(r"\b(?:during|at the start of) (?:your|your opponent's) (?:turn|main phase|battle phase)\b", re.I)),
 )
 
 
@@ -169,6 +180,8 @@ def analyze_deck_roles(lines):
             "Las coincidencias de rol son indicios textuales; no validan timing, legalidad, ventanas de activación ni rulings.",
             "Autonomous candidate significa que no se detectó una condición/coste explícito en los patrones conocidos; no prueba que sea un starter real.",
             "Los costes y dependencias se extraen con patrones conservadores y pueden omitir redacciones no contempladas.",
+            "Las condiciones incluyen eventos de invocación y ventanas de turno; aun así, el motor no interpreta por completo el texto ni sus rulings.",
+            "La función interaction solo se asigna ante negaciones o eliminación claramente dirigida al campo del oponente.", 
             "Una misma carta puede cumplir varios roles y cada conteo se suma por copias; los totales de roles no son excluyentes.",
         ],
     }

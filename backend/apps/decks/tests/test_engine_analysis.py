@@ -548,3 +548,28 @@ class ResourceProfileTests(SimpleTestCase):
         self.assertEqual(result["status"], "requires_starting_hand")
         self.assertEqual(result["eligible_card_count"], 1)
 
+    def test_functional_link_does_not_claim_unchecked_def_filter_is_available(self):
+        provider = self.make_card(
+            921, "DARK Searcher", "Engine A",
+            "Add 1 DARK monster with 1500 or less DEF from your Deck to your hand."
+        )
+        target = self.make_card(922, "DARK Target", "Engine B")
+        target.attribute = "DARK"
+        target.def_value = 1000
+        consumer = self.make_card(923, "Hand Consumer", "Engine B", "Discard 1 card.")
+        lines = [self.line(provider), self.line(target), self.line(consumer)]
+        profiles = analyze_resource_profiles(lines)
+        provider_signal = next(
+            signal for profile in profiles["profiles"] if profile["card"]["ygopro_id"] == 921
+            for signal in profile["signals"] if signal["kind"] == "provides_hand_card"
+        )
+        consumer_signal = next(
+            signal for profile in profiles["profiles"] if profile["card"]["ygopro_id"] == 923
+            for signal in profile["signals"] if signal["kind"] == "consumes_hand_card"
+        )
+
+        result = _assess_resource_availability(lines, provider_signal, consumer_signal)
+
+        self.assertEqual(result["status"], "unverified_selector")
+        self.assertIsNone(result["eligible_card_count"])
+

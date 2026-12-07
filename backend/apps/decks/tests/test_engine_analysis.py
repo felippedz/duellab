@@ -149,11 +149,14 @@ class DeckEngineAnalysisTests(SimpleTestCase):
         )
         ua_support = self.make_card(81, "U.A. Support", "U.A.")
         ua_support.attribute = "EARTH"
+        ua_second = self.make_card(83, "U.A. Second Support", "U.A.")
+        ua_second.attribute = "EARTH"
         vs_source.attribute = "FIRE"
         lines = [
             self.line(vs_source),
             self.line(self.make_card(82, "VS Second", "Vanquish Soul")),
             self.line(ua_support, quantity=2),
+            self.line(ua_second),
         ]
         engines = analyze_deck_engines(lines)
 

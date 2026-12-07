@@ -9,7 +9,7 @@ from apps.cards.services.points import active_point_list, points_map, resolve_po
 from apps.decks.models import DeckAnalysis
 
 from .llm import StrategicProviderError, complete_json, provider_configured
-from .intelligence import analyze_card_relationships, analyze_deck_engines, analyze_deck_roles, analyze_package_relationships, discover_combo_lines
+from .intelligence import analyze_card_relationships, analyze_deck_engines, analyze_deck_roles, analyze_package_relationships, analyze_structural_compatibility, discover_combo_lines
 from .versioning import lines_for, run_analysis
 
 
@@ -46,6 +46,7 @@ def _local_report(version, playstyle, priority, analysis, lines, point_list):
     engine_analysis = analyze_deck_engines(lines)
     relationship_analysis = analyze_card_relationships(lines)
     package_relationship_analysis = analyze_package_relationships(engine_analysis, relationship_analysis)
+    structural_compatibility_analysis = analyze_structural_compatibility(lines, engine_analysis)
     combo_analysis = discover_combo_lines(lines)
 
     categories = stats["category_counts"]
@@ -157,6 +158,7 @@ def _local_report(version, playstyle, priority, analysis, lines, point_list):
         "role_assessments": role_analysis["role_assessments"],
         "engine_analysis": {key: value for key, value in engine_analysis.items() if not key.startswith("_")},
         "package_relationship_analysis": package_relationship_analysis,
+        "structural_compatibility_analysis": structural_compatibility_analysis,
         "role_analysis": {
             "role_counts": role_analysis["role_counts"],
             "activation_profile_counts": role_analysis["activation_profile_counts"],

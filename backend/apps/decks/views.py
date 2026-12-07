@@ -23,6 +23,7 @@ from .services.review import build_review
 from .services.llm import StrategicProviderError
 from .services.strategic import generate_strategy_report
 from .services.intelligence import simulate_combo_line
+from .services.tactical_research import run_tactical_research
 from .services.versioning import (create_version, diff_versions, export_text, latest_analysis, lines_for,
                                   restore_version, run_analysis)
 
@@ -301,6 +302,33 @@ class DeckViewSet(viewsets.ViewSet):
         except StrategicProviderError as exc:
             return Response({"detail": str(exc)}, status=exc.status_code)
         return Response(report, status=201)
+
+    @action(detail=True, methods=["post"], url_path="tactical-research")
+    def tactical_research(self, request, pk=None):
+        """Search external public sources using the selected immutable deck version."""
+        deck = self._deck(pk)
+        version = self._version(deck, request)
+        sources = request.data.get("sources")
+        if sources is not None and (
+            not isinstance(sources, list)
+            or any(not isinstance(source, str) for source in sources)
+        ):
+            return Response({"detail": "sources debe ser una lista de fuentes."}, status=400)
+        max_results = request.data.get("max_results", 6)
+        if type(max_results) is not int or not 1 <= max_results <= 10:
+            return Response({"detail": "max_results debe ser un entero entre 1 y 10."}, status=400)
+        result = run_tactical_research(
+            lines_for(version),
+            format_name=deck.format,
+            sources=sources,
+            max_results=max_results,
+        )
+        result["deck"] = {
+            "id": deck.id,
+            "name": deck.name,
+            "version": version.number,
+        }
+        return Response(result)
 
     @action(detail=True, methods=["post"], url_path="combo-simulation")
     def combo_simulation(self, request, pk=None):

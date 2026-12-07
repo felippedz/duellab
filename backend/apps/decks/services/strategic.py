@@ -105,7 +105,7 @@ def _local_strategic_observations(lines, role_analysis, functional_analysis, com
         strengths.append({
             "title": "Apoyo funcional entre cartas",
             "detail": (
-                f"Se observaron {functional_analysis.get('relation_count', len(relations))} relaciones con selectores funcionales concretos. "
+                f"{'Se observó' if functional_analysis.get('relation_count', len(relations)) == 1 else 'Se observaron'} {functional_analysis.get('relation_count', len(relations))} {'relación' if functional_analysis.get('relation_count', len(relations)) == 1 else 'relaciones'} con selectores funcionales concretos. "
                 "Son apoyos candidatos; todavía deben comprobarse disponibilidad simultánea, costes, timing y secuencia."
             ),
             "evidence": evidence,

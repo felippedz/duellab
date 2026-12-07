@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 from django.test import SimpleTestCase
 
-from apps.decks.services.intelligence import analyze_deck_engines, discover_combo_lines
+from apps.decks.services.intelligence import analyze_deck_engines, analyze_structural_compatibility, discover_combo_lines
 
 
 class DeckEngineAnalysisTests(SimpleTestCase):
@@ -140,6 +140,46 @@ class DeckEngineAnalysisTests(SimpleTestCase):
             ["Ancient Gear", "Harpie"],
         )
         self.assertEqual(result["generic_support"]["copy_count"], 1)
+
+
+    def test_explicit_different_attribute_reveal_can_be_satisfied_by_other_package(self):
+        vs_source = self.make_card(
+            80, "VS Effect", "Vanquish Soul",
+            "You can reveal 1 other monster in your hand with a different Attribute as this card; Special Summon this card.",
+        )
+        ua_support = self.make_card(81, "U.A. Support", "U.A.")
+        ua_support.attribute = "EARTH"
+        vs_source.attribute = "FIRE"
+        lines = [
+            self.line(vs_source),
+            self.line(self.make_card(82, "VS Second", "Vanquish Soul")),
+            self.line(ua_support, quantity=2),
+        ]
+        engines = analyze_deck_engines(lines)
+
+        result = analyze_structural_compatibility(lines, engines)
+
+        self.assertEqual(result["match_count"], 1)
+        match = result["matches"][0]
+        self.assertEqual(match["source_package"], "Vanquish Soul")
+        self.assertEqual(match["supporting_package"], "U.A.")
+        self.assertEqual(match["requirement"], "reveal_different_attribute")
+        self.assertEqual(match["matching_attribute"], "EARTH")
+        self.assertEqual(match["assessment"], "explicit_requirement_candidate_satisfied_by_other_package")
+
+    def test_shared_machine_type_without_effect_requirement_is_not_synergy(self):
+        source = self.make_card(90, "Machine A", "Package A", "This card gains 300 ATK.")
+        support = self.make_card(91, "Machine B", "Package B", "This card gains 200 ATK.")
+        source.race = support.race = "Machine"
+        result = analyze_structural_compatibility(
+            [self.line(source), self.line(self.make_card(92, "Package A second", "Package A")), self.line(support), self.line(self.make_card(93, "Package B second", "Package B"))],
+            analyze_deck_engines([
+                self.line(source), self.line(self.make_card(92, "Package A second", "Package A")),
+                self.line(support), self.line(self.make_card(93, "Package B second", "Package B"))
+            ])
+        )
+        self.assertEqual(result["match_count"], 0)
+        self.assertEqual(result["status"], "no_supported_requirement_matches")
 
     def test_package_relationships_are_reported_as_observations_not_synergy(self):
         from apps.decks.services.intelligence import analyze_package_relationships

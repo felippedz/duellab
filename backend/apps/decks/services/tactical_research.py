@@ -228,7 +228,7 @@ def run_tactical_research(lines, format_name="genesys", sources=None, max_result
                     provider_errors.append(
                         f"La búsqueda de {SOURCE_LABELS[source]} falló; revisa la clave, cuota y conectividad."
                     )
-                except (ValueError, KeyError):
+                except (ValueError, KeyError, TypeError, AttributeError):
                     source_states[source] = "invalid_response"
                     provider_errors.append(
                         f"La búsqueda de {SOURCE_LABELS[source]} devolvió una respuesta no reconocida."

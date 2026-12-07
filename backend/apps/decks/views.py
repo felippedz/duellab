@@ -314,6 +314,9 @@ class DeckViewSet(viewsets.ViewSet):
             or any(not isinstance(source, str) for source in sources)
         ):
             return Response({"detail": "sources debe ser una lista de fuentes."}, status=400)
+        allowed_sources = {"reddit", "forums", "facebook", "youtube", "web"}
+        if sources is not None and any(source not in allowed_sources for source in sources):
+            return Response({"detail": "Una o más fuentes no están soportadas."}, status=400)
         max_results = request.data.get("max_results", 6)
         if type(max_results) is not int or not 1 <= max_results <= 10:
             return Response({"detail": "max_results debe ser un entero entre 1 y 10."}, status=400)

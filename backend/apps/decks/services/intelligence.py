@@ -1551,7 +1551,7 @@ def analyze_strategic_routes(lines):
             urgent_text, re.I | re.S
         )
         number_pattern = re.search(
-            r"destroys? an opponent'?s monster by battle.{0,400}detach\s+1 material.{0,400}special summon\s+1 machine xyz monster.{0,200}rank\s+10 or higher",
+            r"destroys? an opponent'?s monster by battle.{0,400}detach\s+1 material.{0,400}special summon\s+1 machine xyz monster.{0,200}rank\s+(?:is\s+)?10 or higher",
             number_text, re.I | re.S
         )
         low_machine_level4 = [

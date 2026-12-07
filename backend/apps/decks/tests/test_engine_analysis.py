@@ -414,6 +414,57 @@ class ResourceProfileTests(SimpleTestCase):
         self.assertEqual(rejected["eligibility"], "ineligible")
         self.assertIn("archetype_mismatch", rejected["evidence"])
 
+    def test_resource_subject_validates_category_attribute_race_and_level(self):
+        provider = self.make_card(
+            243, "Resource Monster", "",
+            'Send 1 "Resource Monster" from your Deck to the GY.',
+        )
+        provider.attribute = "FIRE"
+        provider.race = "Warrior"
+        provider.level = 4
+        consumer = self.make_card(
+            244, "Filtered GY Target", "Engine B",
+            "Target 1 FIRE Warrior Level 4 or lower monster in your GY.",
+        )
+        filler_a = self.make_card(245, "Engine A second", "Engine A")
+        filler_b = self.make_card(246, "Engine B second", "Engine B")
+        lines = [self.line(provider), self.line(consumer), self.line(filler_a), self.line(filler_b)]
+        result = analyze_functional_synergy(
+            lines, analyze_deck_engines(lines), analyze_resource_profiles(lines)
+        )
+
+        self.assertEqual(result["relation_count"], 1)
+        self.assertEqual(
+            result["relations"][0]["eligibility_status"],
+            "eligible_for_detected_filters",
+        )
+
+    def test_resource_subject_rejects_attribute_mismatch(self):
+        provider = self.make_card(
+            247, "Wrong Attribute Resource", "",
+            'Send 1 "Wrong Attribute Resource" from your Deck to the GY.',
+        )
+        provider.attribute = "EARTH"
+        provider.race = "Warrior"
+        provider.level = 4
+        consumer = self.make_card(
+            248, "Filtered GY Target", "Engine B",
+            "Target 1 FIRE Warrior Level 4 or lower monster in your GY.",
+        )
+        filler_a = self.make_card(249, "Engine A second", "Engine A")
+        filler_b = self.make_card(250, "Engine B second", "Engine B")
+        lines = [self.line(provider), self.line(consumer), self.line(filler_a), self.line(filler_b)]
+        result = analyze_functional_synergy(
+            lines, analyze_deck_engines(lines), analyze_resource_profiles(lines)
+        )
+
+        self.assertEqual(result["relation_count"], 0)
+        self.assertTrue(any(
+            item["eligibility"] == "ineligible"
+            and "attribute_mismatch" in item["evidence"]
+            for item in result["eligibility_reviews"]
+        ))
+
     def test_self_banish_is_not_treated_as_external_gy_resource_consumer(self):
         self_banish = self.make_card(
             235, "Self Banish", "Engine B",

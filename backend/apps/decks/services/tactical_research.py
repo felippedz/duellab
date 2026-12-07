@@ -192,7 +192,7 @@ def _search_youtube(query, count):
 
 def run_tactical_research(lines, format_name="genesys", sources=None, max_results=6):
     plan = build_tactical_query_plan(lines, format_name)
-    requested = [source for source in (sources or SUPPORTED_SOURCES) if source in SUPPORTED_SOURCES]
+    requested = [source for source in (SUPPORTED_SOURCES if sources is None else sources) if source in SUPPORTED_SOURCES]
     statuses = provider_status()
     results = []
     provider_errors = []

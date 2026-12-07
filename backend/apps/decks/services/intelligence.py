@@ -302,6 +302,71 @@ def _archetype_reference_is_action_target(clause, reference_start, action_name, 
     return bool(pattern and re.match(pattern, prefix, re.I))
 
 
+ARCHETYPE_SELECTOR_ATTRIBUTES = {"DARK", "DIVINE", "EARTH", "FIRE", "LIGHT", "WATER", "WIND"}
+ARCHETYPE_SELECTOR_RACES = {
+    "Aqua", "Beast", "Beast-Warrior", "Cyberse", "Dinosaur", "Divine-Beast",
+    "Dragon", "Fairy", "Fiend", "Fish", "Insect", "Machine", "Plant",
+    "Psychic", "Pyro", "Reptile", "Rock", "Sea Serpent", "Spellcaster",
+    "Thunder", "Warrior", "Winged Beast", "Wyrm", "Zombie",
+}
+
+
+def _validate_archetype_selector(action_text, target, required_category):
+    """Validate common explicit selector filters against card metadata."""
+    text = action_text or ""
+    validated = []
+    unresolved = []
+
+    category = (getattr(target, "category", "") or "").casefold()
+    card_type = (getattr(target, "card_type", "") or "").casefold()
+    if required_category not in {category, card_type} and required_category not in card_type:
+        return False, validated, unresolved, ["category_mismatch"]
+    validated.append("category")
+
+    levels = re.findall(r"\blevel\s+(\d+)(?:\s+or\s+(lower|higher))?", text, re.I)
+    for raw_level, comparator in levels:
+        target_level = getattr(target, "level", None)
+        if target_level is None:
+            return False, validated, unresolved, ["level_metadata_missing"]
+        value = int(raw_level)
+        comparator = (comparator or "").casefold()
+        if (comparator == "lower" and target_level > value
+                or comparator == "higher" and target_level < value
+                or not comparator and target_level != value):
+            return False, validated, unresolved, [f"level_{comparator or 'exact'}_mismatch"]
+        validated.append("level")
+
+    attributes = {
+        value for value in ARCHETYPE_SELECTOR_ATTRIBUTES
+        if re.search(r"\b" + value + r"\b", text, re.I)
+    }
+    if attributes:
+        target_attribute = (getattr(target, "attribute", "") or "").upper()
+        if not target_attribute:
+            return False, validated, unresolved, ["attribute_metadata_missing"]
+        if target_attribute not in attributes:
+            return False, validated, unresolved, ["attribute_mismatch"]
+        validated.append("attribute")
+
+    races = [
+        race for race in ARCHETYPE_SELECTOR_RACES
+        if re.search(r"\b" + re.escape(race) + r"\s+monster\b", text, re.I)
+    ]
+    if races:
+        target_race = (getattr(target, "race", "") or "").casefold()
+        if not target_race:
+            return False, validated, unresolved, ["race_metadata_missing"]
+        if target_race not in {race.casefold() for race in races}:
+            return False, validated, unresolved, ["race_mismatch"]
+        validated.append("race")
+
+    if re.search(r"\b(?:or less|or more|at least|at most)\b", text, re.I) and not levels:
+        unresolved.append("numeric_stat_or_level_filter")
+    if re.search(r"\b(?:face-up|face-down|in your hand|in your graveyard|in your gy)\b", text, re.I):
+        unresolved.append("zone_or_position_filter")
+    return True, validated, unresolved, []
+
+
 def analyze_card_relationships(lines):
     """Find explicit card-name references and classify actions in the same effect clause.
 
@@ -393,7 +458,9 @@ def analyze_card_relationships(lines):
                     continue
                 relation_types = list(dict.fromkeys(name for name, _ in action_matches))
                 zone_transfers = _relationship_zone_transfers(clause, reference_start)
-                selector_text = clause[reference_start:reference_start + 100]
+                action_text = action_matches[0][1].group(0)
+                selector_offset = reference_start - action_matches[0][1].start()
+                selector_text = action_text[max(0, selector_offset):]
                 required_category = next(
                     (category for category in ("monster", "spell", "trap")
                      if re.search(r"\b" + category + r"\b", selector_text, re.I)),
@@ -408,9 +475,10 @@ def analyze_card_relationships(lines):
                         continue
                     if (getattr(target, "archetype", "") or "").strip().casefold() != archetype.casefold():
                         continue
-                    category = (getattr(target, "category", "") or "").casefold()
-                    card_type = (getattr(target, "card_type", "") or "").casefold()
-                    if required_category and required_category not in {category, card_type} and required_category not in card_type:
+                    matches_selector, validated_filters, unresolved_filters, _ = (
+                        _validate_archetype_selector(action_text, target, required_category)
+                    )
+                    if not matches_selector:
                         continue
                     key = (source.ygopro_id, target.ygopro_id)
                     if key in seen:
@@ -423,11 +491,20 @@ def analyze_card_relationships(lines):
                         "zone_transfers": zone_transfers,
                         "evidence": clause[:900],
                         "reference_kind": "archetype",
-                        "confidence": "archetype_action_reference",
+                        "confidence": (
+                            "archetype_action_reference_with_validated_filters"
+                            if validated_filters else "archetype_action_reference"
+                        ),
+                        "selector_validation": {
+                            "validated_filters": validated_filters,
+                            "unresolved_filters": unresolved_filters,
+                            "status": "partially_validated" if unresolved_filters else "validated_known_filters",
+                        },
                         "validation": (
                             f"El efecto menciona el arquetipo {archetype} dentro de una acción compatible. "
-                            "La asociación con esta carta se infiere por sus metadatos de arquetipo; "
-                            "no confirma que cumpla todos los filtros, condiciones o requisitos del efecto."
+                            f"Filtros comprobados: {', '.join(validated_filters) if validated_filters else 'solo categoría/arquetipo'}. "
+                            + (f"Filtros aún no interpretados: {', '.join(unresolved_filters)}. " if unresolved_filters else "")
+                            + "La relación sigue siendo una candidata textual; no confirma zona, coste, timing ni legalidad completa."
                         ),
                     })
 
@@ -439,7 +516,7 @@ def analyze_card_relationships(lines):
             "Detecta nombres literales del Main y Extra Deck y exige que el nombre quede dentro del fragmento textual de la acción.",
             "Separa alternativas indicadas con viñetas y segmentos delimitados por puntuación para evitar mezclar acciones distintas.",
             "Las relaciones por arquetipo solo se infieren cuando la mención ocupa el objeto de una acción y declara categoría (monster/spell/trap); menciones como materiales o costes se excluyen.",
-            "Los filtros adicionales (nivel, atributo, tipo, zona, cantidad y condiciones) todavía no se validan de forma completa; una referencia inferida sigue siendo una hipótesis.",
+            "Las relaciones por arquetipo validan categoría y, cuando aparecen explícitos, nivel, atributo y raza; filtros de zona, posición, estadísticas, cantidad y condiciones aún pueden quedar sin resolver.",
         ],
     }
 

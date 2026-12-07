@@ -645,6 +645,94 @@ def analyze_package_relationships(engine_analysis, relationship_analysis):
         ],
     }
 
+
+ATTRIBUTE_NAMES = ("DARK", "DIVINE", "EARTH", "FIRE", "LIGHT", "WATER", "WIND")
+ATTRIBUTE_REVEAL_PATTERN = re.compile(
+    r"\breveal\s+(?:1|one|a|an)\s+(?:other\s+)?monster\s+in\s+your\s+hand"
+    r".{0,180}?\bwith\s+(?:the\s+)?(same|different)\s+attribute\s+as\s+this\s+card\b",
+    re.I,
+)
+
+
+def analyze_structural_compatibility(lines, engine_analysis):
+    """Find explicit hand-reveal attribute requirements another package can satisfy.
+
+    Shared attributes alone are never treated as synergy. A relation is emitted only
+    when an effect explicitly asks to reveal a monster with the same/different
+    Attribute as the source card and a distinct package contains a matching monster.
+    """
+    main_lines = [
+        line for line in lines
+        if line.card and line.section == "main" and line.card.category == "monster"
+    ]
+    package_map = engine_analysis.get("_card_engine_map", {})
+    valid_packages = {
+        package.get("name")
+        for package in engine_analysis.get("engines", [])
+    }
+    if engine_analysis.get("generic_support"):
+        valid_packages.add("Soporte genérico")
+
+    matches = []
+    seen = set()
+    for source_line in main_lines:
+        source = source_line.card
+        source_package = package_map.get(source.ygopro_id)
+        if source_package not in valid_packages or not source.attribute:
+            continue
+        effect = source.description or ""
+        for requirement in ATTRIBUTE_REVEAL_PATTERN.finditer(effect):
+            mode = requirement.group(1).casefold()
+            expected_attribute = source.attribute.upper()
+            for candidate_line in main_lines:
+                candidate = candidate_line.card
+                target_package = package_map.get(candidate.ygopro_id)
+                if candidate.ygopro_id == source.ygopro_id or target_package not in valid_packages:
+                    continue
+                if target_package == source_package or not candidate.attribute:
+                    continue
+                candidate_attribute = candidate.attribute.upper()
+                satisfied = (
+                    candidate_attribute == expected_attribute
+                    if mode == "same"
+                    else candidate_attribute != expected_attribute
+                )
+                if not satisfied:
+                    continue
+                key = (source.ygopro_id, candidate.ygopro_id, mode)
+                if key in seen:
+                    continue
+                seen.add(key)
+                evidence_start = max(0, requirement.start() - 35)
+                evidence_end = min(len(effect), requirement.end() + 55)
+                matches.append({
+                    "source_package": source_package,
+                    "supporting_package": target_package,
+                    "source_card": card_summary(source),
+                    "supporting_card": card_summary(candidate),
+                    "requirement": f"reveal_{mode}_attribute",
+                    "matching_attribute": candidate_attribute,
+                    "source_attribute": expected_attribute,
+                    "evidence": re.sub(r"\\s+", " ", effect[evidence_start:evidence_end]).strip()[:260],
+                    "assessment": "explicit_requirement_candidate_satisfied_by_other_package",
+                    "confidence": "textual_structural_match",
+                    "copy_count": candidate_line.quantity,
+                })
+
+    return {
+        "matches": matches[:100],
+        "match_count": len(matches),
+        "status": "explicit_requirement_matches_found" if matches else "no_supported_requirement_matches",
+        "method": "explicit_same_or_different_attribute_hand_reveal",
+        "limitations": [
+            "Solo se detectan requisitos explícitos de revelar un monstruo en la mano con el mismo o diferente Atributo que la carta fuente.",
+            "La coincidencia demuestra que una carta del otro paquete cumple el filtro textual; no demuestra que esté en la mano, que la activación sea legal o que la línea sea óptima.",
+            "No se infiere sinergia por compartir Atributo, Tipo, Nivel o Raza sin un requisito de efecto que lo utilice.",
+            "No se analizan todavía costes, restricciones, timing, OPT/HOPT, selección de objetivos ni ventanas de cadena.",
+            "La cobertura es parcial: otros requisitos de efectos y recursos compartidos se incorporarán solo con patrones y pruebas específicos.",
+        ],
+    }
+
 def discover_combo_lines(lines, max_steps=4, max_lines=20):
     """Build conservative multi-card paths from explicit in-deck action references.
 

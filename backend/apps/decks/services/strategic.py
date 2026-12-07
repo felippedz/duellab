@@ -48,7 +48,7 @@ def _local_report(version, playstyle, priority, analysis, lines, point_list):
     package_relationship_analysis = analyze_package_relationships(engine_analysis, relationship_analysis)
     structural_compatibility_analysis = analyze_structural_compatibility(lines, engine_analysis)
     resource_profile_analysis = analyze_resource_profiles(lines)
-    functional_synergy_analysis = analyze_functional_synergy(lines, engine_analysis, resource_profile_analysis)
+    functional_synergy_analysis = analyze_functional_synergy(lines, engine_analysis, resource_profile_analysis, structural_compatibility_analysis)
     combo_analysis = discover_combo_lines(lines)
     combo_analysis = annotate_combo_functional_evidence(combo_analysis, functional_synergy_analysis)
 

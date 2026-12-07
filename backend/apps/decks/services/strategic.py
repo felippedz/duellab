@@ -9,7 +9,7 @@ from apps.cards.services.points import active_point_list, points_map, resolve_po
 from apps.decks.models import DeckAnalysis
 
 from .llm import StrategicProviderError, complete_json, provider_configured
-from .intelligence import analyze_card_relationships, analyze_deck_engines, analyze_deck_roles, analyze_package_relationships, analyze_resource_profiles, analyze_functional_synergy, analyze_structural_compatibility, annotate_combo_functional_evidence, discover_combo_lines
+from .intelligence import analyze_card_relationships, analyze_deck_engines, analyze_deck_roles, analyze_package_relationships, analyze_resource_profiles, analyze_functional_synergy, analyze_structural_compatibility, analyze_strategic_routes, annotate_combo_functional_evidence, discover_combo_lines
 from .versioning import lines_for, run_analysis
 
 
@@ -186,6 +186,7 @@ def _local_report(version, playstyle, priority, analysis, lines, point_list):
     functional_synergy_analysis = analyze_functional_synergy(lines, engine_analysis, resource_profile_analysis, structural_compatibility_analysis)
     combo_analysis = discover_combo_lines(lines)
     combo_analysis = annotate_combo_functional_evidence(combo_analysis, functional_synergy_analysis)
+    strategic_route_analysis = analyze_strategic_routes(lines)
     local_strengths, local_risks = _local_strategic_observations(
         lines, role_analysis, functional_synergy_analysis, combo_analysis, priority, unknown_copies
     )
@@ -311,7 +312,7 @@ def _local_report(version, playstyle, priority, analysis, lines, point_list):
             "limitations": role_analysis["limitations"],
         },
         "card_relationships": relationship_analysis,
-        "combo_discovery": combo_analysis,
+        "combo_discovery": {**combo_analysis, "strategic_routes": strategic_route_analysis},
         "recommendations": [],
         "candidate_pool_size": 0,
         "limitations": [

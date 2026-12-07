@@ -36,6 +36,102 @@ def _card_for_prompt(card, section, quantity, pmap, point_list):
     }
 
 
+
+def _local_strategic_observations(lines, role_analysis, functional_analysis, combo_analysis, priority, unknown_copies):
+    """Translate existing local evidence into concise, non-scored strategic observations."""
+    strengths = []
+    risks = []
+    priority_roles = {
+        "consistency": ("starter", "draw"),
+        "offensive": ("starter", "extender"),
+        "defensive": ("interaction", "protection"),
+        "balanced": ("starter", "interaction", "extender", "protection"),
+    }.get(priority, ("starter", "interaction", "extender", "protection"))
+    role_labels = {
+        "starter": "inicio", "draw": "robo", "extender": "extensión",
+        "interaction": "interacción", "protection": "protección",
+    }
+    role_counts = role_analysis.get("role_counts", {})
+    relevant = [(role, role_counts.get(role, 0)) for role in priority_roles if role_counts.get(role, 0)]
+    if relevant:
+        descriptions = [f"{count} copias con señales de {role_labels[role]}" for role, count in relevant]
+        evidence = []
+        for role in priority_roles:
+            for item in role_analysis.get("role_assessments", []):
+                if role in item.get("roles", []) and item.get("evidence"):
+                    evidence.extend(item["evidence"])
+                    if len(evidence) >= 4:
+                        break
+            if len(evidence) >= 4:
+                break
+        strengths.append({
+            "title": "Funciones alineadas con la prioridad",
+            "detail": (
+                "Para la prioridad " + priority + ", el análisis detecta " +
+                ", ".join(descriptions) +
+                ". Son señales de texto; no equivalen a probabilidades de apertura ni consistencia matemática."
+            ),
+            "evidence": evidence[:4],
+        })
+    elif priority == "consistency":
+        risks.append({
+            "title": "Pocas señales de acceso inicial",
+            "detail": "No se detectaron señales textuales clasificadas como starter o robo. Es una alerta para revisar, no una prueba de que el deck no pueda iniciar jugadas.",
+            "evidence": [],
+        })
+
+    relations = functional_analysis.get("relations", [])
+    if relations:
+        evidence = []
+        seen = set()
+        for relation in relations:
+            for key in ("provider_card", "consumer_card"):
+                card = relation.get(key)
+                if isinstance(card, dict) and card.get("ygopro_id") not in seen:
+                    seen.add(card.get("ygopro_id"))
+                    evidence.append(card)
+                if len(evidence) >= 6:
+                    break
+            if len(evidence) >= 6:
+                break
+        strengths.append({
+            "title": "Apoyo funcional entre cartas",
+            "detail": (
+                f"Se observaron {functional_analysis.get('relation_count', len(relations))} relaciones funcionales candidatas. "
+                "El deck contiene cartas cuyos efectos pueden producir recursos utilizados por otras; todavía deben comprobarse disponibilidad, costes y secuencia."
+            ),
+            "evidence": evidence,
+        })
+
+    if combo_analysis.get("candidate_line_count", 0) == 0 and combo_analysis.get("starter_count", 0):
+        risks.append({
+            "title": "Descubrimiento de secuencias incompleto",
+            "detail": (
+                f"Hay {combo_analysis.get('starter_count', 0)} inicios sugeridos, pero no se construyeron líneas enlazadas con el grafo textual actual. "
+                "Esto señala una limitación de cobertura del descubridor, no ausencia demostrada de combos."
+            ),
+            "evidence": [],
+        })
+    if unknown_copies:
+        risks.append({
+            "title": "Cartas pendientes de reconocimiento",
+            "detail": f"{unknown_copies} copias no participan en el diagnóstico funcional. Resolverlas puede cambiar la lectura del deck.",
+            "evidence": [],
+        })
+    conditional_count = role_analysis.get("activation_profile_counts", {}).get("conditional", 0)
+    if conditional_count:
+        risks.append({
+            "title": "Requisitos y costes por revisar",
+            "detail": (
+                f"{conditional_count} copias presentan señales textuales de condiciones o costes. "
+                "Conviene revisar qué condiciones son controlables por el jugador y cuáles dependen del estado del duelo u oponente."
+            ),
+            "evidence": [],
+        })
+    return strengths, risks
+
+
+
 def _local_report(version, playstyle, priority, analysis, lines, point_list):
     stats = analysis["stats"]
     validation = analysis["validation"]
@@ -51,6 +147,9 @@ def _local_report(version, playstyle, priority, analysis, lines, point_list):
     functional_synergy_analysis = analyze_functional_synergy(lines, engine_analysis, resource_profile_analysis, structural_compatibility_analysis)
     combo_analysis = discover_combo_lines(lines)
     combo_analysis = annotate_combo_functional_evidence(combo_analysis, functional_synergy_analysis)
+    local_strengths, local_risks = _local_strategic_observations(
+        lines, role_analysis, functional_synergy_analysis, combo_analysis, priority, unknown_copies
+    )
 
     categories = stats["category_counts"]
     if categories:
@@ -132,8 +231,9 @@ def _local_report(version, playstyle, priority, analysis, lines, point_list):
         "priority": priority,
         "generated_at": timezone.now().isoformat(),
         "overview": (
-            "Análisis local basado en composición y señales textuales de los efectos. "
-            "Los roles son indicios preliminares, no conclusiones definitivas ni combos confirmados."
+            "Diagnóstico estratégico local construido a partir de composición, funciones detectadas, "
+            "relaciones funcionales y cobertura del descubridor de secuencias. Las observaciones son "
+            "evidencia para orientar decisiones, no puntuaciones de fuerza ni combos confirmados."
         ),
         "baseline": {
             "sizes": validation["sizes"],
@@ -156,8 +256,8 @@ def _local_report(version, playstyle, priority, analysis, lines, point_list):
             "role_analysis_method": role_analysis["method"],
         },
         "findings": findings,
-        "strengths": [],
-        "risks": [],
+        "strengths": local_strengths,
+        "risks": local_risks,
         "role_assessments": role_analysis["role_assessments"],
         "engine_analysis": {key: value for key, value in engine_analysis.items() if not key.startswith("_")},
         "package_relationship_analysis": package_relationship_analysis,

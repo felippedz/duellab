@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 from django.test import SimpleTestCase
 
-from apps.decks.services.intelligence import analyze_card_relationships, analyze_deck_engines, analyze_functional_synergy, analyze_resource_profiles, analyze_structural_compatibility, annotate_combo_functional_evidence, discover_combo_lines, _assess_resource_availability
+from apps.decks.services.intelligence import analyze_card_relationships, analyze_deck_engines, analyze_functional_synergy, analyze_resource_profiles, analyze_structural_compatibility, annotate_combo_functional_evidence, analyze_strategic_routes, discover_combo_lines, _assess_resource_availability
 
 
 class DeckEngineAnalysisTests(SimpleTestCase):
@@ -686,3 +686,93 @@ class LocalStrategicDiagnosisTests(SimpleTestCase):
         support = next(item for item in strengths if item["title"] == "Apoyo funcional entre cartas")
         self.assertEqual([card["ygopro_id"] for card in support["evidence"]], [201, 202])
         self.assertIn("Se observó 1 relación de apoyo", support["detail"])
+
+
+class StrategicRouteAnalysisTests(SimpleTestCase):
+    def make_card(self, card_id, name, race="Machine", level=4, card_type="Effect Monster", description="", category="monster"):
+        return SimpleNamespace(
+            ygopro_id=card_id, pk=card_id, name=name, description=description,
+            card_type=card_type, category=category, attribute="EARTH", race=race,
+            level=level, atk=1000, def_value=1000, archetype="",
+            image_url="", image_small_url="", is_extra_deck=category == "extra",
+        )
+
+    def line(self, card, section="main", quantity=1):
+        return SimpleNamespace(card=card, section=section, quantity=quantity)
+
+    def test_urgent_schedule_number_27_route_requires_bodies_and_rank_10_target(self):
+        urgent = self.make_card(
+            9001, "Urgent Schedule", description=(
+                "Special Summon 2 Machine monsters with different Levels "
+                "(1 Level 4 or lower and 1 Level 5 or higher) from your Deck "
+                "in Defense Position, but negate their effects."
+            )
+        )
+        level4a = self.make_card(9002, "Ancient Gear Wyvern")
+        level4b = self.make_card(9003, "Super Express Bullet Train", level=4)
+        level10 = self.make_card(9004, "Super Express Big Train", level=10)
+        number27 = self.make_card(
+            9005, "Number 27: Dreadnought Dreadnoid", level=4,
+            card_type="XYZ Monster",
+            description=(
+                "If this card destroys an opponent's monster by battle and sends it to the GY: "
+                "You can detach 1 material from this card; Special Summon 1 Machine Xyz Monster "
+                "from your Extra Deck whose Rank is 10 or higher, using this card you control as material."
+            ),
+            category="monster",
+        )
+        rank10 = self.make_card(
+            9006, "Superdreadnought Rail Cannon Gustav Max", level=10,
+            card_type="XYZ Monster", category="monster"
+        )
+        lines = [
+            self.line(urgent), self.line(level4a), self.line(level4b), self.line(level10),
+            self.line(number27, "extra"), self.line(rank10, "extra"),
+        ]
+        result = analyze_strategic_routes(lines)
+        self.assertEqual(result["route_count"], 1)
+        self.assertEqual(result["routes"][0]["id"], "urgent_schedule_number27_rank10")
+        self.assertIn("Number 27", result["routes"][0]["title"])
+
+    def test_clockwork_night_is_reported_as_type_and_attack_modifier(self):
+        clockwork = self.make_card(
+            9010, "Clockwork Night",
+            card_type="Spell Card", category="spell",
+            description=(
+                "All monsters on the field become Machine monsters. "
+                "All Machine monsters you control gain 500 ATK/DEF, "
+                "also all monsters your opponent controls lose 500 ATK/DEF."
+            ),
+        )
+        gear = self.make_card(9011, "Ancient Gear Golem")
+        result = analyze_strategic_routes([self.line(clockwork), self.line(gear)])
+        self.assertEqual(result["type_conversion_count"], 1)
+        effects = result["type_conversion_synergies"][0]["effects_detected"]
+        self.assertTrue(effects["converts_field_monsters_to_machine"])
+        self.assertTrue(effects["your_machine_monsters_gain_500_atk"])
+        self.assertTrue(effects["opponent_monsters_lose_500_atk"])
+
+    def test_urgent_schedule_route_is_not_claimed_without_second_level4_body(self):
+        urgent = self.make_card(
+            9020, "Urgent Schedule", description=(
+                "Special Summon 2 Machine monsters with different Levels "
+                "(1 Level 4 or lower and 1 Level 5 or higher) from your Deck."
+            )
+        )
+        level4 = self.make_card(9021, "Level Four Machine")
+        high = self.make_card(9022, "Level Ten Machine", level=10)
+        number27 = self.make_card(
+            9023, "Number 27: Dreadnought Dreadnoid", card_type="XYZ Monster",
+            description=(
+                "If this card destroys an opponent's monster by battle and sends it to the GY: "
+                "You can detach 1 material from this card; Special Summon 1 Machine Xyz Monster "
+                "from your Extra Deck whose Rank is 10 or higher, using this card you control as material."
+            )
+        )
+        rank10 = self.make_card(9024, "Rank Ten Machine", level=10, card_type="XYZ Monster")
+        result = analyze_strategic_routes([
+            self.line(urgent), self.line(level4), self.line(high),
+            self.line(number27, "extra"), self.line(rank10, "extra"),
+        ])
+        self.assertEqual(result["route_count"], 0)
+

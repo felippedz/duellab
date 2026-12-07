@@ -629,7 +629,7 @@ def _apply_resource_selector_filters(selector, text, resolved_card=None):
         ]
         races = [
             value for value in ARCHETYPE_SELECTOR_RACES
-            if re.search(r"\b" + re.escape(value) + r"\s+monster\b", text or "", re.I)
+            if re.search(r"\b" + re.escape(value) + r"\b.{0,50}\bmonster\b", text or "", re.I)
         ]
         level_match = re.search(r"\blevel\s+(\d+)(?:\s+or\s+(lower|higher))?\b", text or "", re.I)
         selector["attribute"] = attributes[0] if len(attributes) == 1 else None

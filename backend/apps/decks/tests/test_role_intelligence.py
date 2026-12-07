@@ -82,3 +82,36 @@ class ContextualRoleAnalysisTests(SimpleTestCase):
         self.assertEqual(result["role_assessments"], [])
         self.assertEqual(result["role_counts"], {})
         self.assertEqual(result["classified_cards"], 0)
+
+
+    def test_summon_trigger_is_not_marked_as_autonomous(self):
+        card = self.make_card(
+            9935, "Stadium Searcher",
+            'If a "U.A." monster is Normal or Special Summoned to your field: Add 1 "U.A." monster from your Deck to your hand.',
+        )
+
+        assessment = self.analyze(card)["role_assessments"][0]
+
+        self.assertEqual(assessment["activation_profile"], "conditional")
+        self.assertIn("requires_summon_event", [item["kind"] for item in assessment["conditions"]])
+
+    def test_lp_payment_is_detected_as_cost(self):
+        card = self.make_card(
+            9936, "LP Deal",
+            'Pay 1500 LP, then Special Summon 1 "U.A." monster from your Deck.',
+        )
+
+        assessment = self.analyze(card)["role_assessments"][0]
+
+        self.assertEqual(assessment["activation_profile"], "conditional")
+        self.assertIn("pay_lp", [item["kind"] for item in assessment["possible_costs"]])
+
+    def test_generic_destruction_is_not_automatically_interaction(self):
+        card = self.make_card(
+            9937, "Own Turn Removal",
+            "Destroy 1 card on the field.",
+        )
+
+        result = self.analyze(card)
+
+        self.assertNotIn("interaction", result["role_counts"])

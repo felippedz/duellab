@@ -110,6 +110,7 @@ type CardRelationship = {
   evidence: string
   confidence: string
   validation: string
+  selector_validation?: { validated_filters: string[]; unresolved_filters: string[]; status: string }
 }
 
 type EngineGroup = { key: string; name: string; kind: string; copy_count: number; share_percent: number; distinct_card_count?: number; position?: string; classification?: string; cards: Card[] }
@@ -1334,12 +1335,14 @@ function StrategyReportView({ report, deck }: { report: StrategyReport; deck: De
         {report.card_relationships.relationships.some((relation) => relation.reference_kind === 'archetype') && (
           <details className="strategy-inferred-relations">
             <summary>Ver relaciones inferidas por arquetipo ({report.card_relationships.relationships.filter((relation) => relation.reference_kind === 'archetype').length})</summary>
-            <p className="strategy-muted">Son posibilidades basadas en el arquetipo; no verifican filtros ni requisitos completos.</p>
+            <p className="strategy-muted">El motor comprueba categoría y algunos filtros explícitos (nivel, atributo y raza). Los requisitos no interpretados siguen siendo hipótesis.</p>
             <div className="strategy-observations">
               {report.card_relationships.relationships.filter((relation) => relation.reference_kind === 'archetype').slice(0, 10).map((relation, index) => (
                 <article className="strategy-observation" key={`inferred-${relation.source.ygopro_id}-${relation.target.ygopro_id}-${index}`}>
                   <div className="strategy-relation-pair"><strong>{relation.source.name}</strong><span>→</span><strong>{relation.target.name}</strong></div>
                   <p>{relation.relation_types.map((type) => relationLabels[type] || type).join(' · ')}</p>
+                  <p className="strategy-muted">{relation.validation}</p>
+                  {relation.selector_validation?.unresolved_filters.length ? <p className="strategy-muted">Filtros pendientes: {relation.selector_validation.unresolved_filters.join(' · ')}</p> : null}
                   <details className="strategy-evidence-details"><summary>Ver texto de respaldo</summary><p>{relation.evidence}</p></details>
                 </article>
               ))}

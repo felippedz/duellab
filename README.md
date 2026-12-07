@@ -71,6 +71,24 @@ The response is constrained to cards in the local candidate catalog and checked 
 IDs, point status, and quantities before being shown. Recommendations remain hypotheses, not official rulings.
 Provider errors are shown explicitly; they do not silently fall back to local-only analysis.
 
+## Tactical research (Phase 6.2)
+
+The Tactical Research workspace builds searches from the selected immutable deck version and can query:
+- Reddit and specialist forums through public pages indexed by Brave Search.
+- Public Facebook pages/posts only when indexed; private groups are not accessed.
+- YouTube video metadata through YouTube Data API v3 (this does not download arbitrary video transcripts).
+- General web results for additional community and official references.
+
+Configure provider keys in `backend/.env` (never in the frontend):
+```dotenv
+TACTICAL_BRAVE_SEARCH_API_KEY=
+TACTICAL_YOUTUBE_API_KEY=
+TACTICAL_SEARCH_TIMEOUT_SECONDS=15
+```
+Brave Search is used for Reddit/forum/public-Facebook discovery. YouTube requires a Google Cloud project with YouTube Data API v3 enabled. If no provider is configured, DuelLab still returns a deck-specific query plan and clearly reports that no external results were fetched. Results retain their source URL, author/channel, publication date when available, and originating query. They are leads only: extraction of tactical sequences, local legality/sequence validation, and the persistent reusable tactics library are subsequent phases.
+
+API: `POST /api/decks/<id>/tactical-research/?version=<n>` with optional `{"sources":["reddit","forums","youtube","facebook","web"],"max_results":6}`.
+
 ## First-run data (you must run these locally: the build sandbox could not reach YGOPRODeck)
 ```bash
 # 1) sync card data and import API points if YGOPRODeck includes them (cached in .cache/)

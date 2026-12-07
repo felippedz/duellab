@@ -1,0 +1,248 @@
+"""External tactical research query planning and source adapters.
+
+Search results are leads, not verified game rules or confirmed combos. Every
+record keeps its source URL and query so later phases can extract and validate it.
+"""
+from collections import Counter
+
+import requests
+from django.conf import settings
+
+
+SOURCE_LABELS = {
+    "reddit": "Reddit y comunidades",
+    "forums": "Foros especializados",
+    "facebook": "Facebook público indexado",
+    "youtube": "YouTube",
+    "web": "Búsqueda web general",
+}
+SUPPORTED_SOURCES = tuple(SOURCE_LABELS)
+
+
+def _clean_terms(values, limit=4):
+    result = []
+    seen = set()
+    for value in values:
+        term = " ".join(str(value or "").split()).strip()
+        key = term.casefold()
+        if term and key not in seen:
+            seen.add(key)
+            result.append(term)
+        if len(result) >= limit:
+            break
+    return result
+
+
+def build_tactical_query_plan(lines, format_name="genesys"):
+    """Build targeted searches from actual Main/Extra cards and detected engines."""
+    main = [line for line in lines if line.section in {"main", "extra"} and line.card]
+    quantities = Counter()
+    archetypes = Counter()
+    for line in main:
+        quantities[line.card.name] += line.quantity
+        if line.section == "main" and line.card.archetype:
+            archetypes[line.card.archetype] += line.quantity
+
+    top_cards = _clean_terms(
+        [name for name, _ in quantities.most_common(5)], limit=4
+    )
+    engines = _clean_terms(
+        [name for name, _ in archetypes.most_common(4)], limit=3
+    )
+    focus_terms = _clean_terms(engines + top_cards, limit=5)
+    if not focus_terms:
+        return {
+            "format": format_name,
+            "engines": [],
+            "focus_cards": [],
+            "queries": [],
+            "limitations": ["No hay cartas reconocidas para generar búsquedas tácticas."],
+        }
+
+    quoted = " ".join(f'"{term}"' for term in focus_terms[:3])
+    engine_phrase = " ".join(f'"{term}"' for term in engines[:2])
+    base = engine_phrase or quoted
+    queries = [
+        {"source": "reddit", "query": f'{base} (combo OR tech OR strategy OR ruling) site:reddit.com'},
+        {"source": "forums", "query": f'{base} (combo OR engine OR deck profile) Yu-Gi-Oh forum'},
+        {"source": "facebook", "query": f'{base} Yu-Gi-Oh tactics site:facebook.com'},
+        {"source": "youtube", "query": f'{base} combo deck profile gameplay Yu-Gi-Oh'},
+        {"source": "web", "query": f'{quoted} Yu-Gi-Oh {format_name} deck strategy combo'},
+    ]
+    if len(focus_terms) > 3:
+        queries.append({
+            "source": "web",
+            "query": f'"{focus_terms[-1]}" interaction synergy {format_name} Yu-Gi-Oh',
+        })
+    return {
+        "format": format_name,
+        "engines": engines,
+        "focus_cards": top_cards,
+        "queries": queries,
+        "limitations": [
+            "Las búsquedas son descubrimiento de fuentes, no validación de jugadas.",
+            "El formato de una publicación externa puede ser distinto al formato del deck.",
+        ],
+    }
+
+
+def provider_status():
+    brave = bool(getattr(settings, "TACTICAL_BRAVE_SEARCH_API_KEY", ""))
+    youtube = bool(getattr(settings, "TACTICAL_YOUTUBE_API_KEY", ""))
+    return {
+        "brave_search": {"configured": brave, "supports": ["reddit", "forums", "facebook", "web"]},
+        "youtube_data_api": {"configured": youtube, "supports": ["youtube"]},
+        "facebook": {
+            "configured": brave,
+            "mode": "public_indexed_search_only",
+            "note": "No permite leer grupos privados ni sustituye permisos de Meta.",
+        },
+        "reddit": {
+            "configured": brave,
+            "mode": "public_indexed_search",
+            "note": "En esta fase se consultan páginas públicas indexadas; no se usa la API autenticada de Reddit.",
+        },
+    }
+
+
+def _normalise_brave(item, source, query):
+    profile = item.get("profile") or {}
+    return {
+        "title": item.get("title") or "Resultado sin título",
+        "url": item.get("url", ""),
+        "description": item.get("description", ""),
+        "source": source,
+        "source_label": SOURCE_LABELS[source],
+        "author": profile.get("long_name") or profile.get("name") or "",
+        "published_at": item.get("page_age") or item.get("age") or None,
+        "query": query,
+        "format": "unknown",
+        "validation_status": "pending",
+    }
+
+
+def _search_brave(source, query, count):
+    key = getattr(settings, "TACTICAL_BRAVE_SEARCH_API_KEY", "")
+    if not key:
+        return [], "not_configured"
+    response = requests.get(
+        "https://api.search.brave.com/res/v1/web/search",
+        params={"q": query, "count": count, "safesearch": "moderate"},
+        headers={"Accept": "application/json", "X-Subscription-Token": key},
+        timeout=getattr(settings, "TACTICAL_SEARCH_TIMEOUT_SECONDS", 15),
+    )
+    response.raise_for_status()
+    payload = response.json()
+    items = (payload.get("web") or {}).get("results") or []
+    return [_normalise_brave(item, source, query) for item in items], "ok"
+
+
+def _search_youtube(query, count):
+    key = getattr(settings, "TACTICAL_YOUTUBE_API_KEY", "")
+    if not key:
+        return [], "not_configured"
+    response = requests.get(
+        "https://www.googleapis.com/youtube/v3/search",
+        params={
+            "part": "snippet",
+            "type": "video",
+            "q": query,
+            "maxResults": min(count, 25),
+            "order": "relevance",
+            "key": key,
+        },
+        timeout=getattr(settings, "TACTICAL_SEARCH_TIMEOUT_SECONDS", 15),
+    )
+    response.raise_for_status()
+    payload = response.json()
+    results = []
+    for item in payload.get("items", []):
+        snippet = item.get("snippet") or {}
+        video_id = (item.get("id") or {}).get("videoId")
+        if not video_id:
+            continue
+        results.append({
+            "title": snippet.get("title") or "Video sin título",
+            "url": f"https://www.youtube.com/watch?v={video_id}",
+            "description": snippet.get("description", ""),
+            "source": "youtube",
+            "source_label": SOURCE_LABELS["youtube"],
+            "author": snippet.get("channelTitle", ""),
+            "published_at": snippet.get("publishedAt"),
+            "query": query,
+            "format": "unknown",
+            "validation_status": "pending",
+        })
+    return results, "ok"
+
+
+def run_tactical_research(lines, format_name="genesys", sources=None, max_results=6):
+    plan = build_tactical_query_plan(lines, format_name)
+    requested = [source for source in (sources or SUPPORTED_SOURCES) if source in SUPPORTED_SOURCES]
+    statuses = provider_status()
+    results = []
+    provider_errors = []
+    source_states = {}
+
+    if "youtube" in requested:
+        query = next((item["query"] for item in plan["queries"] if item["source"] == "youtube"), "")
+        if query:
+            try:
+                found, state = _search_youtube(query, max_results)
+                results.extend(found)
+                source_states["youtube"] = state
+            except requests.RequestException:
+                source_states["youtube"] = "error"
+                provider_errors.append("YouTube no respondió; revisa la clave, cuota y conectividad.")
+            except (ValueError, KeyError):
+                source_states["youtube"] = "invalid_response"
+                provider_errors.append("YouTube devolvió una respuesta no reconocida.")
+
+    brave_sources = [source for source in requested if source in {"reddit", "forums", "facebook", "web"}]
+    for source in brave_sources:
+        query_item = next((item for item in plan["queries"] if item["source"] == source), None)
+        if not query_item:
+            continue
+        try:
+            found, state = _search_brave(source, query_item["query"], max_results)
+            results.extend(found)
+            source_states[source] = state
+        except requests.RequestException:
+            source_states[source] = "error"
+            provider_errors.append(f"La búsqueda de {SOURCE_LABELS[source]} falló; revisa la clave y conectividad.")
+        except (ValueError, KeyError):
+            source_states[source] = "invalid_response"
+            provider_errors.append(f"La búsqueda de {SOURCE_LABELS[source]} devolvió una respuesta no reconocida.")
+
+    deduplicated = []
+    seen_urls = set()
+    for item in results:
+        url = item.get("url", "").strip()
+        if url and url not in seen_urls:
+            seen_urls.add(url)
+            deduplicated.append(item)
+
+    for source in requested:
+        if source not in source_states:
+            if source == "youtube":
+                source_states[source] = "not_configured" if not statuses["youtube_data_api"]["configured"] else "no_query"
+            else:
+                source_states[source] = "not_configured" if not statuses["brave_search"]["configured"] else "no_query"
+
+    return {
+        "status": "results_found" if deduplicated else "query_plan_ready",
+        "format": format_name,
+        "query_plan": plan,
+        "providers": statuses,
+        "source_status": source_states,
+        "results": deduplicated[:max_results * max(1, len(requested))],
+        "result_count": len(deduplicated),
+        "errors": provider_errors,
+        "limitations": [
+            "Los resultados externos son afirmaciones o demostraciones de terceros; no se consideran combos confirmados.",
+            "YouTube Data API entrega metadatos y enlaces, no transcripciones de videos ajenos.",
+            "Facebook se limita a contenido público indexado; no se accede a grupos privados.",
+            "Reddit se consulta mediante resultados públicos indexados en esta fase, no mediante scraping ni acceso no autorizado.",
+            "El formato y la legalidad de cada resultado quedan pendientes de clasificación y validación local.",
+        ],
+    }

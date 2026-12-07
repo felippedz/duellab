@@ -2536,3 +2536,35 @@
 .strategy-inferred-relations { margin-top: 12px; padding: 0 12px 12px; }
 .strategy-inferred-relations > summary { font-weight: 650; }
 .strategy-muted { margin: 0 14px 10px; color: #737c78; font-size: 12px; }
+
+
+/* Tactical research */
+.research-controls { padding: 24px; margin-bottom: 22px; }
+.research-source-grid { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0; }
+.research-source-option { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--border, #ddd); border-radius: 10px; padding: 10px 13px; cursor: pointer; }
+.research-source-option input { accent-color: var(--accent, #8065d8); }
+.research-results { display: grid; gap: 18px; }
+.research-summary { padding: 22px; }
+.research-summary > .section-heading > strong { color: var(--text-secondary, #777); font-size: 13px; }
+.research-focus { color: var(--text-secondary, #777); margin: 12px 0; }
+.research-provider-status { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 18px; }
+.research-provider-status span, .pending-validation { font-size: 11px; border-radius: 20px; padding: 5px 9px; background: var(--surface-soft, #f2f2f2); }
+.research-provider-status .provider-ready { color: #237a50; background: #e8f5ee; }
+.research-provider-status .provider-pending { color: #8a6722; background: #fbf3df; }
+.research-query { display: grid; grid-template-columns: 90px 1fr; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border, #eee); font-size: 12px; }
+.research-query strong { text-transform: uppercase; color: var(--text-secondary, #777); }
+.research-query span { overflow-wrap: anywhere; }
+.research-result-list { display: grid; gap: 12px; }
+.research-result { padding: 20px; }
+.research-result-meta, .research-result-footer { display: flex; justify-content: space-between; gap: 12px; color: var(--text-secondary, #777); font-size: 11px; }
+.research-result h3 { margin: 12px 0 8px; font-size: 17px; }
+.research-result h3 a { color: inherit; text-decoration: none; }
+.research-result h3 a:hover { text-decoration: underline; }
+.research-result p { color: var(--text-secondary, #777); font-size: 13px; line-height: 1.55; }
+.research-result-footer { margin-top: 14px; align-items: center; }
+.research-limitations { color: var(--text-secondary, #777); font-size: 12px; line-height: 1.5; }
+.research-limitations p { margin: 5px 0; }
+@media (max-width: 640px) {
+  .research-query { grid-template-columns: 1fr; gap: 4px; }
+  .research-result-meta, .research-result-footer { flex-wrap: wrap; }
+}

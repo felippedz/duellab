@@ -116,6 +116,7 @@ type EngineGroup = { key: string; name: string; kind: string; copy_count: number
 type IsolatedArchetypeCard = { name: string; copy_count: number; share_percent: number; cards: Card[]; classification: string; reason: string }
 type EngineAnalysis = { architecture: string; engine_count: number; package_candidate_count?: number; main_copy_count: number; engines: EngineGroup[]; package_candidates?: EngineGroup[]; isolated_archetype_cards?: IsolatedArchetypeCard[]; generic_support: EngineGroup | null; synergy_index: number | null; synergy_status: string; method: string; limitations: string[] }
 type PackageRelationshipAnalysis = { observed_connections: Array<{ source_package: string; target_package: string; relationship_count: number; relation_types: string[]; reference_kinds: string[]; evidence: Array<{ source: string; target: string; text: string }>; assessment: string }>; connection_count: number; status: string; limitations: string[] }
+type StructuralCompatibilityAnalysis = { matches: Array<{ source_package: string; supporting_package: string; source_card: Card; supporting_card: Card; requirement: string; matching_attribute: string; source_attribute: string; evidence: string; assessment: string; confidence: string; copy_count: number }>; match_count: number; status: string; method: string; limitations: string[] }
 
 type StrategyReport = {
   mode: 'local' | 'ai'
@@ -142,6 +143,7 @@ type StrategyReport = {
   card_relationships: { relationships: CardRelationship[]; relationship_count: number; method: string; limitations: string[] }
   engine_analysis: EngineAnalysis
   package_relationship_analysis?: PackageRelationshipAnalysis
+  structural_compatibility_analysis?: StructuralCompatibilityAnalysis
   combo_discovery: { lines: Array<{ start_card: Card; end_card: Card; cards: Card[]; engine_path?: string[]; cross_engine?: boolean; steps: Array<{ from: Card; to: Card; actions: string[]; zone_transfers: string[]; evidence: string; requirements: Array<{ kind: string; value: string; evidence: string }>; potential_interruption_windows: Array<{ kind: string; note: string }>; assessment: string }>; step_count: number; confidence: string; validation: string }>; candidate_line_count: number; starter_count: number; max_steps: number; method: string; limitations: string[] }
   recommendations: StrategyRecommendation[]
   candidate_pool_size: number
@@ -176,6 +178,16 @@ function normalizeStrategyReport(report: StrategyReport): StrategyReport {
         synergy_status: engine?.synergy_status ?? 'legacy_report',
         method: engine?.method ?? 'legacy_report',
         limitations: Array.isArray(engine?.limitations) ? engine.limitations : ['Este informe anterior no contiene una arquitectura de motores completa. Genera un nuevo análisis.'],
+      }
+    })(),
+    structural_compatibility_analysis: (() => {
+      const compatibility = (report as StrategyReport & { structural_compatibility_analysis?: Partial<StructuralCompatibilityAnalysis> }).structural_compatibility_analysis
+      return {
+        matches: Array.isArray(compatibility?.matches) ? compatibility.matches : [],
+        match_count: compatibility?.match_count ?? 0,
+        status: compatibility?.status ?? 'legacy_report',
+        method: compatibility?.method ?? 'legacy_report',
+        limitations: Array.isArray(compatibility?.limitations) ? compatibility.limitations : ['Este informe anterior no contiene compatibilidad estructural. Genera un nuevo análisis.'],
       }
     })(),
     card_relationships: {
@@ -1269,6 +1281,23 @@ function StrategyReportView({ report, deck }: { report: StrategyReport; deck: De
             )}
           </div>
         ) : <p className="strategy-empty">No hay paquetes candidatos identificados. Las cartas siguen participando en el resto del análisis.</p>}
+        <div className="strategy-observations">
+          <h3>Compatibilidad estructural detectada</h3>
+          {report.structural_compatibility_analysis?.matches.length ? (
+            report.structural_compatibility_analysis.matches.slice(0, 20).map((match, index) => (
+              <article className="strategy-observation" key={`${match.source_card.ygopro_id}-${match.supporting_card.ygopro_id}-${index}`}>
+                <div className="strategy-relation-pair"><strong>{match.source_package}</strong><span>← apoyo desde {match.supporting_package}</span></div>
+                <p><strong>{match.source_card.name}</strong> ({match.source_attribute}) tiene un requisito de revelar un monstruo con atributo {match.requirement === "reveal_same_attribute" ? "igual" : "diferente"}.</p>
+                <p><strong>{match.supporting_card.name}</strong> ({match.matching_attribute}) cumple ese filtro textual si está en la mano.</p>
+                <details className="strategy-evidence-details"><summary>Ver evidencia del efecto</summary><p>{match.evidence}</p></details>
+                <p className="strategy-muted">Compatibilidad estructural potencial; no confirma disponibilidad en mano ni activación legal.</p>
+              </article>
+            ))
+          ) : <p className="strategy-empty">No se detectaron requisitos explícitos de este tipo que otro paquete pueda satisfacer. No se concluye incompatibilidad.</p>}
+          <ul className="strategy-limitations">
+            {(report.structural_compatibility_analysis?.limitations || []).map((limitation) => <li key={limitation}>{limitation}</li>)}
+          </ul>
+        </div>
         {report.package_relationship_analysis?.observed_connections.length ? (
           <div className="strategy-observations">
             <h3>Conexiones observadas entre paquetes</h3>

@@ -8,6 +8,8 @@ from collections import Counter
 import requests
 from django.conf import settings
 
+from .intelligence import analyze_strategic_routes
+
 
 SOURCE_LABELS = {
     "reddit": "Reddit y comunidades",
@@ -49,19 +51,29 @@ def build_tactical_query_plan(lines, format_name="genesys"):
     engines = _clean_terms(
         [name for name, _ in archetypes.most_common(4)], limit=3
     )
-    focus_terms = _clean_terms(engines + top_cards, limit=5)
+    route_analysis = analyze_strategic_routes(lines)
+    routes = route_analysis.get("routes", [])
+    route_titles = _clean_terms([route.get("title", "") for route in routes], limit=3)
+    route_cards = []
+    for route in routes:
+        for card in route.get("cards", []) + route.get("supporting_cards", []):
+            if isinstance(card, dict):
+                route_cards.append(card.get("name", ""))
+    focus_terms = _clean_terms(engines + route_cards + top_cards, limit=6)
     if not focus_terms:
         return {
             "format": format_name,
             "engines": [],
             "focus_cards": [],
+            "strategic_routes": [],
             "queries": [],
             "limitations": ["No hay cartas reconocidas para generar búsquedas tácticas."],
         }
 
     quoted = " ".join(f'"{term}"' for term in focus_terms[:3])
     engine_phrase = " ".join(f'"{term}"' for term in engines[:2])
-    base = engine_phrase or quoted
+    route_phrase = " ".join(f'"{term}"' for term in _clean_terms(route_cards, limit=3))
+    base = route_phrase or engine_phrase or quoted
     queries = [
         {"source": "reddit", "query": f'{base} (combo OR tech OR strategy OR ruling) site:reddit.com'},
         {"source": "forums", "query": f'{base} (combo OR engine OR deck profile) Yu-Gi-Oh forum'},
@@ -78,6 +90,7 @@ def build_tactical_query_plan(lines, format_name="genesys"):
         "format": format_name,
         "engines": engines,
         "focus_cards": top_cards,
+        "strategic_routes": route_titles,
         "queries": queries,
         "limitations": [
             "Las búsquedas son descubrimiento de fuentes, no validación de jugadas.",

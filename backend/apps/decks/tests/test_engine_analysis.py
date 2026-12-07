@@ -573,3 +573,55 @@ class ResourceProfileTests(SimpleTestCase):
         self.assertEqual(result["status"], "unverified_selector")
         self.assertIsNone(result["eligible_card_count"])
 
+
+
+
+class LocalStrategicDiagnosisTests(SimpleTestCase):
+    def test_consistency_priority_uses_starter_and_draw_evidence(self):
+        from apps.decks.services.strategic import _local_strategic_observations
+
+        starter_card = {"ygopro_id": 101, "name": "Starter"}
+        draw_card = {"ygopro_id": 102, "name": "Draw"}
+        role_analysis = {
+            "role_counts": {"starter": 3, "draw": 2, "interaction": 5},
+            "role_assessments": [
+                {"title": "Starter", "roles": ["starter"], "evidence": [starter_card]},
+                {"title": "Draw", "roles": ["draw"], "evidence": [draw_card]},
+            ],
+            "activation_profile_counts": {"conditional": 4},
+        }
+        functional = {"relations": [], "relation_count": 0}
+        combos = {"candidate_line_count": 0, "starter_count": 1}
+
+        strengths, risks = _local_strategic_observations(
+            [], role_analysis, functional, combos, "consistency", 0
+        )
+
+        self.assertEqual(strengths[0]["title"], "Funciones alineadas con la prioridad")
+        self.assertIn("3 copias con señales de inicio", strengths[0]["detail"])
+        self.assertEqual([card["ygopro_id"] for card in strengths[0]["evidence"]], [101, 102])
+        self.assertTrue(any(item["title"] == "Descubrimiento de secuencias incompleto" for item in risks))
+        self.assertTrue(any(item["title"] == "Requisitos y costes por revisar" for item in risks))
+
+    def test_functional_support_is_reported_with_both_cards_as_evidence(self):
+        from apps.decks.services.strategic import _local_strategic_observations
+
+        provider = {"ygopro_id": 201, "name": "Provider"}
+        consumer = {"ygopro_id": 202, "name": "Consumer"}
+        role_analysis = {
+            "role_counts": {"starter": 1},
+            "role_assessments": [],
+            "activation_profile_counts": {},
+        }
+        functional = {
+            "relations": [{"provider_card": provider, "consumer_card": consumer}],
+            "relation_count": 1,
+        }
+
+        strengths, _ = _local_strategic_observations(
+            [], role_analysis, functional, {"candidate_line_count": 0, "starter_count": 0}, "balanced", 0
+        )
+
+        support = next(item for item in strengths if item["title"] == "Apoyo funcional entre cartas")
+        self.assertEqual([card["ygopro_id"] for card in support["evidence"]], [201, 202])
+        self.assertIn("1 relaciones funcionales candidatas", support["detail"])

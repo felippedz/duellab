@@ -546,9 +546,10 @@ def analyze_deck_engines(lines):
         architecture = "unclassified"
 
     largest = engines[0]["copy_count"] if engines else 0
+    leaders = sum(1 for engine in engines if engine["copy_count"] == largest)
     for engine in engines:
         engine["position"] = (
-            "co_primary" if engine["copy_count"] == largest and len(engines) > 1
+            "co_primary" if engine["copy_count"] == largest and leaders > 1
             else "primary" if engine["copy_count"] == largest
             else "secondary"
         )

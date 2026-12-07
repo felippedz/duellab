@@ -158,7 +158,20 @@ function normalizeStrategyReport(report: StrategyReport): StrategyReport {
     role_assessments: Array.isArray(report.role_assessments) ? report.role_assessments : [],
     recommendations: Array.isArray(report.recommendations) ? report.recommendations : [],
     limitations: Array.isArray(report.limitations) ? report.limitations : [],
-    engine_analysis: (report as StrategyReport & { engine_analysis?: EngineAnalysis }).engine_analysis ?? { architecture: 'unclassified', engine_count: 0, main_copy_count: 0, engines: [], generic_support: null, synergy_index: null, synergy_status: 'legacy_report', method: 'legacy_report', limitations: ['Este informe anterior no contiene identificación de motores. Genera un nuevo análisis.'] },
+    engine_analysis: (() => {
+      const engine = (report as StrategyReport & { engine_analysis?: Partial<EngineAnalysis> }).engine_analysis
+      return {
+        architecture: engine?.architecture ?? 'unclassified',
+        engine_count: engine?.engine_count ?? 0,
+        main_copy_count: engine?.main_copy_count ?? 0,
+        engines: Array.isArray(engine?.engines) ? engine.engines : [],
+        generic_support: engine?.generic_support ?? null,
+        synergy_index: engine?.synergy_index ?? null,
+        synergy_status: engine?.synergy_status ?? 'legacy_report',
+        method: engine?.method ?? 'legacy_report',
+        limitations: Array.isArray(engine?.limitations) ? engine.limitations : ['Este informe anterior no contiene una arquitectura de motores completa. Genera un nuevo análisis.'],
+      }
+    })(),
     card_relationships: {
       relationships: Array.isArray(legacy.card_relationships?.relationships)
         ? legacy.card_relationships.relationships
@@ -169,7 +182,17 @@ function normalizeStrategyReport(report: StrategyReport): StrategyReport {
         ? legacy.card_relationships.limitations
         : ['Este informe fue generado por una versión anterior y no incluye el análisis de relaciones entre cartas. Genera un nuevo informe para actualizarlo.'],
     },
-    combo_discovery: (report as StrategyReport & { combo_discovery?: StrategyReport['combo_discovery'] }).combo_discovery ?? { lines: [], candidate_line_count: 0, starter_count: 0, max_steps: 4, method: 'legacy_report', limitations: ['Este informe no incluye descubrimiento de líneas de combo. Genera un nuevo análisis para actualizarlo.'] },
+    combo_discovery: (() => {
+      const combo = (report as StrategyReport & { combo_discovery?: Partial<StrategyReport['combo_discovery']> }).combo_discovery
+      return {
+        lines: Array.isArray(combo?.lines) ? combo.lines : [],
+        candidate_line_count: combo?.candidate_line_count ?? 0,
+        starter_count: combo?.starter_count ?? 0,
+        max_steps: combo?.max_steps ?? 4,
+        method: combo?.method ?? 'legacy_report',
+        limitations: Array.isArray(combo?.limitations) ? combo.limitations : ['Este informe no incluye descubrimiento de líneas de combo. Genera un nuevo análisis para actualizarlo.'],
+      }
+    })(),
   }
 }
 

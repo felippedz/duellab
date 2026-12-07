@@ -388,6 +388,74 @@ class ResourceProfileTests(SimpleTestCase):
         self.assertEqual(dependency["resource"], "hand_monster_attribute")
         self.assertEqual(dependency["provider_card"]["ygopro_id"], 223)
 
+    def test_archetype_specific_gy_consumer_rejects_nonmatching_milled_card(self):
+        miller = self.make_card(
+            230, "Theorealize", "Medius",
+            'Send 1 "Medius the Pure" from your Deck to the GY.',
+        )
+        medius = self.make_card(231, "Medius the Pure", "Medius")
+        consumer = self.make_card(
+            232, "Rhapsodia", "Elfnote",
+            'Target 1 "Elfnote" monster in your GY.',
+        )
+        filler_a = self.make_card(233, "Medius second", "Medius")
+        filler_b = self.make_card(234, "Elfnote second", "Elfnote")
+        lines = [self.line(card) for card in (miller, medius, consumer, filler_a, filler_b)]
+        engines = analyze_deck_engines(lines)
+        resources = analyze_resource_profiles(lines)
+        result = analyze_functional_synergy(lines, engines, resources)
+
+        self.assertEqual(result["relation_count"], 0)
+        rejected = next(
+            item for item in result["eligibility_reviews"]
+            if item["provider_card"]["ygopro_id"] == 230
+            and item["consumer_card"]["ygopro_id"] == 232
+        )
+        self.assertEqual(rejected["eligibility"], "ineligible")
+        self.assertIn("archetype_mismatch", rejected["evidence"])
+
+    def test_self_banish_is_not_treated_as_external_gy_resource_consumer(self):
+        self_banish = self.make_card(
+            235, "Self Banish", "Engine B",
+            "Banish this card from your GY.",
+        )
+        miller = self.make_card(
+            236, "Generic Miller", "Engine A",
+            "Send 1 card from your Deck to the GY.",
+        )
+        filler_a = self.make_card(237, "Engine A second", "Engine A")
+        filler_b = self.make_card(238, "Engine B second", "Engine B")
+        lines = [self.line(card) for card in (self_banish, miller, filler_a, filler_b)]
+        result = analyze_functional_synergy(
+            lines, analyze_deck_engines(lines), analyze_resource_profiles(lines)
+        )
+
+        self.assertEqual(result["relation_count"], 0)
+        self.assertTrue(any(
+            item["consumer_card"]["ygopro_id"] == 235
+            and item["eligibility"] == "ineligible"
+            for item in result["eligibility_reviews"]
+        ))
+
+    def test_unresolved_provider_subject_is_not_promoted_to_support(self):
+        miller = self.make_card(
+            239, "Unknown Miller", "Engine A",
+            "Send 1 card from your Deck to the GY.",
+        )
+        consumer = self.make_card(
+            240, "Elfnote GY Target", "Engine B",
+            'Target 1 "Elfnote" monster in your GY.',
+        )
+        filler_a = self.make_card(241, "Engine A second", "Engine A")
+        filler_b = self.make_card(242, "Engine B second", "Engine B")
+        lines = [self.line(card) for card in (miller, consumer, filler_a, filler_b)]
+        result = analyze_functional_synergy(
+            lines, analyze_deck_engines(lines), analyze_resource_profiles(lines)
+        )
+
+        self.assertEqual(result["relation_count"], 0)
+        self.assertEqual(result["unverified_resource_match_count"], 1)
+
     def test_combo_report_keeps_resource_links_separate_from_executable_paths(self):
         provider = self.make_card(227, "GY Setup", "Engine A", "Send 1 card from your Deck to the GY.")
         consumer = self.make_card(228, "GY Cost", "Engine B", "Banish 1 card from your GY.")

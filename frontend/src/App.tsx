@@ -1645,10 +1645,11 @@ function StrategyReportView({ report, deck }: { report: StrategyReport; deck: De
         </ul>
       </section>
 
-      {report.mode === 'ai' && (
+      {(report.strengths.length > 0 || report.risks.length > 0 || report.mode === 'ai') && (
         <>
-          <StrategyObservationSection title="Fortalezas observadas" items={report.strengths} empty="La IA no identificó fortalezas con evidencia suficiente." />
-          <StrategyObservationSection title="Riesgos observados" items={report.risks} empty="La IA no identificó riesgos con evidencia suficiente." />
+          <StrategyObservationSection title={report.mode === 'ai' ? 'Fortalezas observadas' : 'Señales favorables'} items={report.strengths} empty="No se identificaron señales favorables adicionales con la evidencia disponible." />
+          <StrategyObservationSection title={report.mode === 'ai' ? 'Riesgos observados' : 'Aspectos por revisar'} items={report.risks} empty="No se identificaron aspectos adicionales que requieran revisión." />
+          {report.mode === 'ai' && (
           <section className="panel strategy-section">
             <div className="strategy-section-heading"><span className="eyebrow">CANDIDATAS LOCALES: {report.candidate_pool_size}</span><h2>Recomendaciones hipotéticas</h2></div>
             {report.recommendations.length ? <div className="strategy-recommendations">{report.recommendations.map((recommendation, index) => (
@@ -1669,6 +1670,7 @@ function StrategyReportView({ report, deck }: { report: StrategyReport; deck: De
               </article>
             ))}</div> : <p className="strategy-empty">No hay recomendaciones que cumplan los criterios de evidencia y catálogo.</p>}
           </section>
+          )}
         </>
       )}
     </div>

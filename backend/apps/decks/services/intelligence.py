@@ -11,62 +11,62 @@ from apps.cards.serializers import card_summary
 
 ROLE_PATTERNS = {
     "starter": (
-        re.compile(r"\\badd\\s+(?:1|one|a)\\b.{0,100}\\bfrom your deck to your hand\\b", re.I),
-        re.compile(r"\\bspecial summon\\b.{0,100}\\bfrom your deck\\b", re.I),
-        re.compile(r"\\bsend\\b.{0,100}\\bfrom your deck to the gy\\b", re.I),
-        re.compile(r"\\bsearch your deck\\b", re.I),
+        re.compile(r"\badd\s+(?:1|one|a)\b.{0,100}\bfrom your deck to your hand\b", re.I),
+        re.compile(r"\bspecial summon\b.{0,100}\bfrom your deck\b", re.I),
+        re.compile(r"\bsend\b.{0,100}\bfrom your deck to the gy\b", re.I),
+        re.compile(r"\bsearch your deck\b", re.I),
     ),
     "extender": (
-        re.compile(r"\\bspecial summon this card\\b.{0,100}\\bfrom your hand\\b", re.I),
-        re.compile(r"\\bspecial summon this card\\b.{0,100}\\bfrom your gy\\b", re.I),
-        re.compile(r"\\byou can special summon\\b.{0,100}\\bfrom your hand\\b", re.I),
-        re.compile(r"\\bspecial summon\\b.{0,100}\\bfrom your gy\\b", re.I),
+        re.compile(r"\bspecial summon this card\b.{0,100}\bfrom your hand\b", re.I),
+        re.compile(r"\bspecial summon this card\b.{0,100}\bfrom your gy\b", re.I),
+        re.compile(r"\byou can special summon\b.{0,100}\bfrom your hand\b", re.I),
+        re.compile(r"\bspecial summon\b.{0,100}\bfrom your gy\b", re.I),
     ),
     "interaction": (
-        re.compile(r"\\bnegate the activation\\b", re.I),
-        re.compile(r"\\bnegate its effects?\\b", re.I),
-        re.compile(r"\\bnegate that effect\\b", re.I),
-        re.compile(r"\\bdestroy that card\\b", re.I),
-        re.compile(r"\\bbanish\\b.{0,100}\\byour opponent\\b", re.I),
+        re.compile(r"\bnegate the activation\b", re.I),
+        re.compile(r"\bnegate its effects?\b", re.I),
+        re.compile(r"\bnegate that effect\b", re.I),
+        re.compile(r"\bdestroy that card\b", re.I),
+        re.compile(r"\bbanish\b.{0,100}\byour opponent\b", re.I),
     ),
     "protection": (
-        re.compile(r"\\bcannot be destroyed by\\b", re.I),
-        re.compile(r"\\bcannot be targeted by\\b", re.I),
-        re.compile(r"\\bunaffected by your opponent", re.I),
-        re.compile(r"\\bwould be destroyed, you can\\b", re.I),
+        re.compile(r"\bcannot be destroyed by\b", re.I),
+        re.compile(r"\bcannot be targeted by\b", re.I),
+        re.compile(r"\bunaffected by your opponent", re.I),
+        re.compile(r"\bwould be destroyed, you can\b", re.I),
     ),
     "recovery": (
-        re.compile(r"\\badd\\b.{0,100}\\bfrom your (?:gy|graveyard) to your hand\\b", re.I),
-        re.compile(r"\\breturn\\b.{0,100}\\bfrom your (?:gy|graveyard)\\b", re.I),
-        re.compile(r"\\bspecial summon\\b.{0,100}\\bfrom your (?:gy|graveyard)\\b", re.I),
+        re.compile(r"\badd\b.{0,100}\bfrom your (?:gy|graveyard) to your hand\b", re.I),
+        re.compile(r"\breturn\b.{0,100}\bfrom your (?:gy|graveyard)\b", re.I),
+        re.compile(r"\bspecial summon\b.{0,100}\bfrom your (?:gy|graveyard)\b", re.I),
     ),
     "draw": (
-        re.compile(r"\\bdraw\\s+(?:1|one|2|two|3|three)\\s+cards?\\b", re.I),
+        re.compile(r"\bdraw\s+(?:1|one|2|two|3|three)\s+cards?\b", re.I),
     ),
 }
 
 # Conditions are only reported when their wording is explicit in the effect text.
 CONDITION_PATTERNS = (
-    ("requires_control", re.compile(r"\\b(?:if|while) you control\\b.{0,100}", re.I)),
-    ("requires_card_state", re.compile(r"\\bif this card is\\b.{0,100}", re.I)),
-    ("requires_graveyard_setup", re.compile(r"\\bif you have\\b.{0,100}\\bin your (?:gy|graveyard)\\b", re.I)),
-    ("requires_opponent_action", re.compile(r"\\bif your opponent\\b.{0,100}", re.I)),
-    ("requires_prior_summon", re.compile(r"\\bif you have (?:normal|special) summoned\\b.{0,100}", re.I)),
-    ("requires_archetype_or_card", re.compile(r"\\bif you control a[n]?\\b.{0,100}\\b(?:monster|card)\\b", re.I)),
+    ("requires_control", re.compile(r"\b(?:if|while) you control\b.{0,100}", re.I)),
+    ("requires_card_state", re.compile(r"\bif this card is\b.{0,100}", re.I)),
+    ("requires_graveyard_setup", re.compile(r"\bif you have\b.{0,100}\bin your (?:gy|graveyard)\b", re.I)),
+    ("requires_opponent_action", re.compile(r"\bif your opponent\b.{0,100}", re.I)),
+    ("requires_prior_summon", re.compile(r"\bif you have (?:normal|special) summoned\b.{0,100}", re.I)),
+    ("requires_archetype_or_card", re.compile(r"\bif you control a[n]?\b.{0,100}\b(?:monster|card)\b", re.I)),
 )
 COST_PATTERNS = (
-    ("discard", re.compile(r"\\bdiscard\\s+(?:(?:1|one|a)\\s+)?cards?\\b.{0,70}", re.I)),
-    ("pay_lp", re.compile(r"\\bpay\\s+\\d+\\s+lp\\b", re.I)),
-    ("tribute", re.compile(r"\\btribute\\s+(?:this card|1|one|a)\\b.{0,70}", re.I)),
-    ("banish_as_cost", re.compile(r"\\bbanish\\s+(?:this card|1|one|a|\\d+)\\b.{0,70}", re.I)),
-    ("send_as_cost", re.compile(r"\\bsend\\s+(?:this card|1|one|a)\\s+to the gy\\b.{0,70}", re.I)),
-    ("detach", re.compile(r"\\bdetach\\s+(?:1|one|\\d+)\\s+material\\b.{0,70}", re.I)),
+    ("discard", re.compile(r"\bdiscard\s+(?:(?:1|one|a)\s+)?cards?\b.{0,70}", re.I)),
+    ("pay_lp", re.compile(r"\bpay\s+\d+\s+lp\b", re.I)),
+    ("tribute", re.compile(r"\btribute\s+(?:this card|1|one|a)\b.{0,70}", re.I)),
+    ("banish_as_cost", re.compile(r"\bbanish\s+(?:this card|1|one|a|\d+)\b.{0,70}", re.I)),
+    ("send_as_cost", re.compile(r"\bsend\s+(?:this card|1|one|a)\s+to the gy\b.{0,70}", re.I)),
+    ("detach", re.compile(r"\bdetach\s+(?:1|one|\d+)\s+material\b.{0,70}", re.I)),
 )
 EXTERNAL_DEPENDENCY_PATTERNS = (
-    ("requires_field_presence", re.compile(r"\\b(?:if|while) you control\\b", re.I)),
-    ("requires_graveyard_resource", re.compile(r"\\b(?:if you have|if there is)\\b.{0,80}\\b(?:gy|graveyard)\\b", re.I)),
-    ("requires_opponent_action", re.compile(r"\\bif your opponent\\b", re.I)),
-    ("requires_prior_summon", re.compile(r"\\bif you have (?:normal|special) summoned\\b", re.I)),
+    ("requires_field_presence", re.compile(r"\b(?:if|while) you control\b", re.I)),
+    ("requires_graveyard_resource", re.compile(r"\b(?:if you have|if there is)\b.{0,80}\b(?:gy|graveyard)\b", re.I)),
+    ("requires_opponent_action", re.compile(r"\bif your opponent\b", re.I)),
+    ("requires_prior_summon", re.compile(r"\bif you have (?:normal|special) summoned\b", re.I)),
 )
 
 
@@ -74,7 +74,7 @@ def _matched_evidence(text, patterns):
     found = []
     for name, pattern in patterns:
         for match in pattern.finditer(text or ""):
-            value = re.sub(r"\\s+", " ", match.group(0)).strip(" .;")
+            value = re.sub(r"\s+", " ", match.group(0)).strip(" .;")
             item = {"kind": name, "text": value[:220]}
             if item not in found:
                 found.append(item)
@@ -84,7 +84,7 @@ def _matched_evidence(text, patterns):
 def _role_matches(text):
     text = text or ""
     return {
-        role: [re.sub(r"\\s+", " ", match.group(0)).strip(" .;")[:220]
+        role: [re.sub(r"\s+", " ", match.group(0)).strip(" .;")[:220]
                for pattern in patterns for match in pattern.finditer(text)]
         for role, patterns in ROLE_PATTERNS.items()
         if any(pattern.search(text) for pattern in patterns)

@@ -498,88 +498,147 @@ def _candidate_step_requirements(evidence, actions):
     }
 
 def analyze_deck_engines(lines):
-    """Group Main Deck cards into archetype engines and generic support without scoring purity."""
-    main_lines = [
-        line for line in lines
-        if line.card and line.section == "main"
-    ]
+    """Identify archetype packages conservatively; metadata alone never proves an engine."""
+    main_lines = [line for line in lines if line.card and line.section == "main"]
     groups = {}
-    card_engine_map = {}
+    card_package_map = {}
 
     for line in main_lines:
         archetype = (getattr(line.card, "archetype", "") or "").strip()
-        if archetype:
-            key = archetype.casefold()
-            label = archetype
-            kind = "archetype_engine"
-        else:
-            key = "__generic_support__"
-            label = "Soporte genérico"
-            kind = "generic_support"
-
+        key = archetype.casefold() if archetype else "__generic_support__"
+        label = archetype if archetype else "Soporte genérico"
+        kind = "archetype_package_candidate" if archetype else "generic_support"
         group = groups.setdefault(key, {
-            "key": key,
-            "name": label,
-            "kind": kind,
-            "copy_count": 0,
-            "cards": [],
-            "card_ids": [],
+            "key": key, "name": label, "kind": kind, "copy_count": 0,
+            "cards": [], "card_ids": [],
         })
         group["copy_count"] += line.quantity
-        group["cards"].append(card_summary(line.card))
-        group["card_ids"].append(line.card.ygopro_id)
-        card_engine_map[line.card.ygopro_id] = label
+        if line.card.ygopro_id not in group["card_ids"]:
+            group["cards"].append(card_summary(line.card))
+            group["card_ids"].append(line.card.ygopro_id)
+        card_package_map[line.card.ygopro_id] = (
+            label if archetype else "Soporte genérico"
+        )
 
-    engines = [
-        group for group in groups.values()
-        if group["kind"] == "archetype_engine"
-    ]
-    engines.sort(key=lambda item: (-item["copy_count"], item["name"].casefold()))
+    package_candidates = []
+    isolated_archetype_cards = []
     generic = groups.get("__generic_support__")
-    total = sum(line.quantity for line in main_lines)
+    for key, group in groups.items():
+        if key == "__generic_support__":
+            continue
+        if len(group["card_ids"]) >= 2:
+            package_candidates.append(group)
+        else:
+            isolated_archetype_cards.append({
+                "name": group["name"],
+                "copy_count": group["copy_count"],
+                "share_percent": 0,
+                "cards": group["cards"][:10],
+                "classification": "isolated_archetype_card",
+                "reason": (
+                    "Una sola carta distinta comparte este metadato de arquetipo; "
+                    "no se considera un motor ni un paquete funcional por sí sola."
+                ),
+            })
 
-    if len(engines) > 1:
+    package_candidates.sort(key=lambda item: (-item["copy_count"], item["name"].casefold()))
+    total = sum(line.quantity for line in main_lines)
+    if len(package_candidates) > 1:
         architecture = "hybrid"
-    elif len(engines) == 1:
-        architecture = "single_engine"
+    elif len(package_candidates) == 1:
+        architecture = "single_package_candidate"
+    elif isolated_archetype_cards:
+        architecture = "unclassified_with_isolated_archetype_cards"
     else:
         architecture = "unclassified"
 
-    largest = engines[0]["copy_count"] if engines else 0
-    leaders = sum(1 for engine in engines if engine["copy_count"] == largest)
-    for engine in engines:
-        engine["position"] = (
-            "co_primary" if engine["copy_count"] == largest and leaders > 1
-            else "primary" if engine["copy_count"] == largest
+    largest = package_candidates[0]["copy_count"] if package_candidates else 0
+    leaders = sum(1 for package in package_candidates if package["copy_count"] == largest)
+    for package in package_candidates:
+        package["position"] = (
+            "co_primary" if package["copy_count"] == largest and leaders > 1
+            else "primary" if package["copy_count"] == largest
             else "secondary"
         )
-        engine["share_percent"] = round(engine["copy_count"] / total * 100, 1) if total else 0
-        engine["cards"] = engine["cards"][:30]
-        engine.pop("card_ids", None)
+        package["share_percent"] = round(package["copy_count"] / total * 100, 1) if total else 0
+        package["distinct_card_count"] = len(package["card_ids"])
+        package["classification"] = "archetype_package_candidate"
+        package["cards"] = package["cards"][:30]
+        package.pop("card_ids", None)
 
     if generic:
         generic["share_percent"] = round(generic["copy_count"] / total * 100, 1) if total else 0
+        generic["distinct_card_count"] = len(generic["card_ids"])
         generic["cards"] = generic["cards"][:30]
         generic.pop("card_ids", None)
 
+    for isolated in isolated_archetype_cards:
+        isolated["share_percent"] = round(isolated["copy_count"] / total * 100, 1) if total else 0
+
     return {
         "architecture": architecture,
-        "engine_count": len(engines),
+        "engine_count": len(package_candidates),
+        "package_candidate_count": len(package_candidates),
         "main_copy_count": total,
-        "engines": engines,
+        "engines": package_candidates,
+        "package_candidates": package_candidates,
+        "isolated_archetype_cards": isolated_archetype_cards,
         "generic_support": generic,
         "synergy_index": None,
         "synergy_status": "pending_relationship_validation",
-        "method": "main_deck_archetype_grouping",
+        "method": "archetype_package_candidates_minimum_two_distinct_cards",
         "limitations": [
-            "La pertenencia a un arquetipo agrupa cartas, pero no demuestra que sus efectos se apoyen entre sí.",
-            "El porcentaje de sinergia no se calcula todavía: requiere validar relaciones positivas, dependencias e interferencias entre motores.",
+            "Los metadatos de arquetipo solo proponen paquetes candidatos; no demuestran que formen un motor funcional.",
+            "Un arquetipo representado por una sola carta distinta se informa como carta aislada, no como motor.",
+            "La pertenencia a un paquete no demuestra que sus efectos se apoyen entre sí ni que todas sus cartas sean necesarias.",
+            "El porcentaje de sinergia no se calcula: requiere validar relaciones positivas, dependencias e interferencias.",
             "Las cartas sin arquetipo se agrupan como soporte genérico; esto no significa que sean neutrales o poco útiles.",
-            "El motor principal se identifica por cantidad de copias, no por potencia, consistencia ni importancia estratégica.",
+            "Principal/secundario describe únicamente la cantidad de copias dentro de los paquetes candidatos, no potencia ni importancia estratégica.",
         ],
-        "_card_engine_map": card_engine_map,
+        "_card_engine_map": card_package_map,
     }
 
+
+def analyze_package_relationships(engine_analysis, relationship_analysis):
+    """Summarize observed textual links between packages without inferring synergy."""
+    package_map = engine_analysis.get("_card_engine_map", {})
+    observed = {}
+    for relation in relationship_analysis.get("relationships", []):
+        source_id = relation.get("source", {}).get("ygopro_id")
+        target_id = relation.get("target", {}).get("ygopro_id")
+        source_package = package_map.get(source_id)
+        target_package = package_map.get(target_id)
+        if not source_package or not target_package or source_package == target_package:
+            continue
+        key = (source_package, target_package)
+        item = observed.setdefault(key, {
+            "source_package": source_package,
+            "target_package": target_package,
+            "relationship_count": 0,
+            "relation_types": [],
+            "reference_kinds": [],
+            "evidence": [],
+            "assessment": "observed_textual_connection_not_validated_synergy",
+        })
+        item["relationship_count"] += 1
+        item["relation_types"] = sorted(set(item["relation_types"]) | set(relation.get("relation_types", [])))
+        item["reference_kinds"] = sorted(set(item["reference_kinds"]) | {relation.get("reference_kind", "unknown")})
+        if len(item["evidence"]) < 3:
+            item["evidence"].append({
+                "source": relation.get("source", {}).get("name"),
+                "target": relation.get("target", {}).get("name"),
+                "text": relation.get("evidence", "")[:400],
+            })
+    return {
+        "observed_connections": list(observed.values())[:50],
+        "connection_count": len(observed),
+        "status": "textual_observations_only" if observed else "no_cross_package_textual_links_detected",
+        "limitations": [
+            "Una conexión textual no demuestra compatibilidad práctica, activación legal ni beneficio estratégico.",
+            "La ausencia de conexión textual no demuestra ausencia de sinergia.",
+            "No se infieren interferencias negativas sin evidencia específica de restricciones o recursos incompatibles.",
+        ],
+    }
 
 def discover_combo_lines(lines, max_steps=4, max_lines=20):
     """Build conservative multi-card paths from explicit in-deck action references.

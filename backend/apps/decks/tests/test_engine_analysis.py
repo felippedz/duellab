@@ -208,7 +208,7 @@ class DeckEngineAnalysisTests(SimpleTestCase):
     def test_archetype_relationship_validates_explicit_attribute_and_race_filters(self):
         source = self.make_card(
             104, "Angelechy Search", "Angelechy",
-            "Add 1 FIRE Warrior Angelechy monster from your Deck to your hand.",
+            "Add 1 FIRE Angelechy Warrior monster from your Deck to your hand.",
         )
         valid = self.make_card(105, "Angelechy Fire Warrior", "Angelechy")
         valid.attribute = "FIRE"

@@ -497,6 +497,89 @@ def _candidate_step_requirements(evidence, actions):
         "assessment": "textual_hints_only",
     }
 
+def analyze_deck_engines(lines):
+    """Group Main Deck cards into archetype engines and generic support without scoring purity."""
+    main_lines = [
+        line for line in lines
+        if line.card and line.section == "main"
+    ]
+    groups = {}
+    card_engine_map = {}
+
+    for line in main_lines:
+        archetype = (getattr(line.card, "archetype", "") or "").strip()
+        if archetype:
+            key = archetype.casefold()
+            label = archetype
+            kind = "archetype_engine"
+        else:
+            key = "__generic_support__"
+            label = "Soporte genérico"
+            kind = "generic_support"
+
+        group = groups.setdefault(key, {
+            "key": key,
+            "name": label,
+            "kind": kind,
+            "copy_count": 0,
+            "cards": [],
+            "card_ids": [],
+        })
+        group["copy_count"] += line.quantity
+        group["cards"].append(card_summary(line.card))
+        group["card_ids"].append(line.card.ygopro_id)
+        card_engine_map[line.card.ygopro_id] = label
+
+    engines = [
+        group for group in groups.values()
+        if group["kind"] == "archetype_engine"
+    ]
+    engines.sort(key=lambda item: (-item["copy_count"], item["name"].casefold()))
+    generic = groups.get("__generic_support__")
+    total = sum(line.quantity for line in main_lines)
+
+    if len(engines) > 1:
+        architecture = "hybrid"
+    elif len(engines) == 1:
+        architecture = "single_engine"
+    else:
+        architecture = "unclassified"
+
+    largest = engines[0]["copy_count"] if engines else 0
+    for engine in engines:
+        engine["position"] = (
+            "co_primary" if engine["copy_count"] == largest and len(engines) > 1
+            else "primary" if engine["copy_count"] == largest
+            else "secondary"
+        )
+        engine["share_percent"] = round(engine["copy_count"] / total * 100, 1) if total else 0
+        engine["cards"] = engine["cards"][:30]
+        engine.pop("card_ids", None)
+
+    if generic:
+        generic["share_percent"] = round(generic["copy_count"] / total * 100, 1) if total else 0
+        generic["cards"] = generic["cards"][:30]
+        generic.pop("card_ids", None)
+
+    return {
+        "architecture": architecture,
+        "engine_count": len(engines),
+        "main_copy_count": total,
+        "engines": engines,
+        "generic_support": generic,
+        "synergy_index": None,
+        "synergy_status": "pending_relationship_validation",
+        "method": "main_deck_archetype_grouping",
+        "limitations": [
+            "La pertenencia a un arquetipo agrupa cartas, pero no demuestra que sus efectos se apoyen entre sí.",
+            "El porcentaje de sinergia no se calcula todavía: requiere validar relaciones positivas, dependencias e interferencias entre motores.",
+            "Las cartas sin arquetipo se agrupan como soporte genérico; esto no significa que sean neutrales o poco útiles.",
+            "El motor principal se identifica por cantidad de copias, no por potencia, consistencia ni importancia estratégica.",
+        ],
+        "_card_engine_map": card_engine_map,
+    }
+
+
 def discover_combo_lines(lines, max_steps=4, max_lines=20):
     """Build conservative multi-card paths from explicit in-deck action references.
 
@@ -513,6 +596,8 @@ def discover_combo_lines(lines, max_steps=4, max_lines=20):
         for line in active_lines if line.section == "main"
     }
     relationships = analyze_card_relationships(lines)["relationships"]
+    engine_analysis = analyze_deck_engines(lines)
+    card_engine_map = engine_analysis["_card_engine_map"]
     useful_actions = {"searches", "summons", "recovers", "returns"}
     edges = {}
     for relation in relationships:
@@ -565,10 +650,17 @@ def discover_combo_lines(lines, max_steps=4, max_lines=20):
                 ])
                 if path_key not in seen_paths:
                     seen_paths.add(path_key)
+                    path_cards = [next_steps[0]["from"]] + [step["to"] for step in next_steps]
+                    engine_path = list(dict.fromkeys(
+                        card_engine_map.get(card["ygopro_id"], "Soporte genérico")
+                        for card in path_cards
+                    ))
                     discovered.append({
                         "start_card": next_steps[0]["from"],
                         "end_card": next_steps[-1]["to"],
-                        "cards": [next_steps[0]["from"]] + [step["to"] for step in next_steps],
+                        "cards": path_cards,
+                        "engine_path": engine_path,
+                        "cross_engine": len(engine_path) > 1,
                         "steps": next_steps,
                         "step_count": len(next_steps),
                         "confidence": "textual_candidate",
@@ -591,6 +683,7 @@ def discover_combo_lines(lines, max_steps=4, max_lines=20):
         "starter_count": len(starters),
         "max_steps": max_steps,
         "method": "starter_seeded_explicit_relationship_paths",
+        "engine_analysis": {key: value for key, value in engine_analysis.items() if not key.startswith("_")},
         "limitations": [
             "Solo se generan líneas de dos o más acciones enlazadas mediante nombres literales de cartas del Main o Extra Deck.",
             "Las líneas son candidatas textuales, no combos confirmados ni simulaciones de reglas.",
@@ -598,6 +691,7 @@ def discover_combo_lines(lines, max_steps=4, max_lines=20):
             "No se valida legalidad de objetivos, prioridad, cadenas, timing, restricciones completas ni estado real del campo.",
             "Las cartas del Side Deck no participan en las líneas.",
             "Las relaciones inferidas por arquetipo se excluyen del grafo de combos hasta validar filtros, elegibilidad y función gramatical de cada referencia.",
+            "Las líneas entre motores distintos solo se muestran cuando existe una relación textual explícita entre cartas; no se presupone compatibilidad por compartir un arquetipo.",
         ],
     }
 

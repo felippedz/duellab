@@ -99,7 +99,9 @@ class DeckEngineAnalysisTests(SimpleTestCase):
             "Add 1 Generic Support from your Deck to your hand.",
         )
         target = self.make_card(32, "Generic Support", "", "A support card.")
-        lines = [self.line(source), self.line(bridge), self.line(target)]
+        vs_member = self.make_card(33, "VS Member", "Vanquish Soul")
+        ua_member = self.make_card(34, "U.A. Member", "U.A.")
+        lines = [self.line(source), self.line(bridge), self.line(target), self.line(vs_member), self.line(ua_member)]
 
         result = discover_combo_lines(lines)
 

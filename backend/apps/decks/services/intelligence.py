@@ -668,6 +668,56 @@ RESOURCE_COMPATIBILITY = {
 }
 
 
+
+SUMMON_LOCK_PATTERN = re.compile(
+    r"\byou cannot special summon\b.{0,180}",
+    re.I,
+)
+
+
+def analyze_interference_candidates(lines, engine_analysis):
+    """Flag only explicit broad Special Summon locks that may affect another package."""
+    package_map = engine_analysis.get("_card_engine_map", {})
+    active = [line for line in lines if line.card and line.section in {"main", "extra"}]
+    restrictions = []
+    summon_cards = [
+        line for line in active
+        if re.search(r"\b(?:special summon|cannot be special summoned)\b", line.card.description or "", re.I)
+        or line.section == "extra"
+    ]
+    for source_line in active:
+        source = source_line.card
+        source_package = package_map.get(source.ygopro_id)
+        if not source_package:
+            continue
+        for match in SUMMON_LOCK_PATTERN.finditer(source.description or ""):
+            evidence = re.sub(r"\s+", " ", match.group(0)).strip(" .;")[:240]
+            # An explicit exception may permit exactly the other package. Do not
+            # guess its scope; leave such clauses unclassified until parsed.
+            if re.search(r"\bexcept\b", evidence, re.I):
+                continue
+            for target_line in summon_cards:
+                target = target_line.card
+                target_package = package_map.get(target.ygopro_id)
+                if target.ygopro_id == source.ygopro_id or not target_package or target_package == source_package:
+                    continue
+                restrictions.append({
+                    "relation_type": "possible_summon_restriction_interference",
+                    "classification": "interference_candidate",
+                    "source_package": source_package,
+                    "target_package": target_package,
+                    "restricting_card": card_summary(source),
+                    "potentially_affected_card": card_summary(target),
+                    "restriction_evidence": evidence,
+                    "affected_card_evidence": (target.description or "")[:240],
+                    "confidence": "explicit_broad_summon_lock_candidate",
+                    "assessment": "potential_conflict_requires_effect_timing_and_scope_validation",
+                })
+                if len(restrictions) >= 100:
+                    return restrictions
+    return restrictions
+
+
 def analyze_functional_synergy(lines, engine_analysis, resource_analysis, structural_analysis=None):
     """Connect explicit resource providers and consumers across deck packages.
 
@@ -794,9 +844,13 @@ def analyze_functional_synergy(lines, engine_analysis, resource_analysis, struct
                 ),
             })
 
+    interference = analyze_interference_candidates(lines, engine_analysis)
+
     return {
         "relations": relations[:200],
+        "interference_candidates": interference,
         "relation_count": len(relations),
+        "interference_candidate_count": len(interference),
         "package_assessments": pair_assessments[:100],
         "status": "functional_support_candidates_found" if relations else "no_supported_functional_matches",
         "method": "cross_package_explicit_resource_provider_consumer_v1",

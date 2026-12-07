@@ -9,7 +9,7 @@ from apps.cards.services.points import active_point_list, points_map, resolve_po
 from apps.decks.models import DeckAnalysis
 
 from .llm import StrategicProviderError, complete_json, provider_configured
-from .intelligence import analyze_card_relationships, analyze_deck_roles, discover_combo_lines
+from .intelligence import analyze_card_relationships, analyze_deck_engines, analyze_deck_roles, discover_combo_lines
 from .versioning import lines_for, run_analysis
 
 
@@ -43,6 +43,7 @@ def _local_report(version, playstyle, priority, analysis, lines, point_list):
     unknown_copies = sum(line.quantity for line in lines if not line.card)
     findings = []
     role_analysis = analyze_deck_roles(lines)
+    engine_analysis = analyze_deck_engines(lines)
     relationship_analysis = analyze_card_relationships(lines)
     combo_analysis = discover_combo_lines(lines)
 
@@ -153,6 +154,7 @@ def _local_report(version, playstyle, priority, analysis, lines, point_list):
         "strengths": [],
         "risks": [],
         "role_assessments": role_analysis["role_assessments"],
+        "engine_analysis": {key: value for key, value in engine_analysis.items() if not key.startswith("_")},
         "role_analysis": {
             "role_counts": role_analysis["role_counts"],
             "activation_profile_counts": role_analysis["activation_profile_counts"],
@@ -168,6 +170,7 @@ def _local_report(version, playstyle, priority, analysis, lines, point_list):
             "Los roles locales son indicios basados en patrones del texto del efecto; el contexto, los costes y los rulings pueden cambiar su función real.",
             "El perfil autonomous_candidate solo indica que no se detectaron condiciones o costes conocidos; no demuestra que una carta sea un starter autónomo en reglas reales.",
             "No se declaran combos confirmados ni se calcula una puntuación subjetiva de fuerza del deck.",
+            "La arquitectura de motores se identifica por metadatos de arquetipo; todavía no representa una puntuación de sinergia ni una recomendación de pureza.",
             "La asesoría IA opcional puede ampliar el razonamiento, pero sus conclusiones siguen siendo hipótesis verificables.",
         ],
     }

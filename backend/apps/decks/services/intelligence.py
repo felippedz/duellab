@@ -610,6 +610,40 @@ RESOURCE_SIGNAL_PATTERNS = (
 )
 
 
+def _apply_resource_selector_filters(selector, text, resolved_card=None):
+    """Attach only explicit selector metadata or metadata from a resolved card."""
+    selector["attribute"] = (
+        (getattr(resolved_card, "attribute", "") or "").upper() or None
+        if resolved_card else None
+    )
+    selector["race"] = (
+        getattr(resolved_card, "race", "") or None
+        if resolved_card else None
+    )
+    selector["level"] = getattr(resolved_card, "level", None) if resolved_card else None
+
+    if not resolved_card:
+        attributes = [
+            value for value in ARCHETYPE_SELECTOR_ATTRIBUTES
+            if re.search(r"\b" + value + r"\b", text or "", re.I)
+        ]
+        races = [
+            value for value in ARCHETYPE_SELECTOR_RACES
+            if re.search(r"\b" + re.escape(value) + r"\s+monster\b", text or "", re.I)
+        ]
+        level_match = re.search(r"\blevel\s+(\d+)(?:\s+or\s+(lower|higher))?\b", text or "", re.I)
+        selector["attribute"] = attributes[0] if len(attributes) == 1 else None
+        selector["race"] = races[0] if len(races) == 1 else None
+        if level_match:
+            level = int(level_match.group(1))
+            comparator = (level_match.group(2) or "").casefold()
+            selector["level"] = {
+                "max": level if comparator == "lower" else None,
+                "min": level if comparator == "higher" else None,
+                "exact": level if not comparator else None,
+            }
+
+
 def _resource_selector(evidence, card, cards_by_name, role):
     """Describe the actual card(s) moved, separately from the zone movement."""
     text = evidence or ""
@@ -630,6 +664,7 @@ def _resource_selector(evidence, card, cards_by_name, role):
             "resolved_card": card_summary(card),
             "certainty": "resolved_self",
         })
+        _apply_resource_selector_filters(selector, text, card)
         return selector
 
     quoted = re.search(r"""["“]([^"”]+)["”]""", text)
@@ -647,6 +682,7 @@ def _resource_selector(evidence, card, cards_by_name, role):
                 "resolved_card": card_summary(resolved),
                 "certainty": "resolved_named_card",
             })
+            _apply_resource_selector_filters(selector, text, resolved)
         else:
             # Quoted names that do not resolve to a card in the current build
             # are treated as archetype/card selectors, never as a known card.
@@ -656,6 +692,7 @@ def _resource_selector(evidence, card, cards_by_name, role):
                 else "trap" if re.search(r"\btrap\b", text, re.I)
                 else None
             )
+            _apply_resource_selector_filters(selector, text)
         return selector
 
     # "Send this card" is a known resource: the card carrying the effect.
@@ -667,6 +704,7 @@ def _resource_selector(evidence, card, cards_by_name, role):
             "resolved_card": card_summary(card),
             "certainty": "resolved_self",
         })
+        _apply_resource_selector_filters(selector, text, card)
         return selector
 
     if re.search(r"\bmonster\b", text, re.I):
@@ -678,6 +716,7 @@ def _resource_selector(evidence, card, cards_by_name, role):
     elif re.search(r"\btrap\b", text, re.I):
         selector["category"] = "trap"
         selector["certainty"] = "category_only"
+    _apply_resource_selector_filters(selector, text)
     return selector
 
 
@@ -701,8 +740,31 @@ def _resource_subject_is_eligible(provider_selector, consumer_selector):
             return "unverified", ["provider_category_unknown"]
         if provided_category.casefold() != required_category.casefold():
             return "ineligible", ["category_mismatch"]
+    required_attribute = consumer_selector.get("attribute")
+    if required_attribute:
+        provided_attribute = provider_selector.get("attribute")
+        if not provided_attribute:
+            return "unverified", ["provider_attribute_unknown"]
+        if provided_attribute.upper() != required_attribute.upper():
+            return "ineligible", ["attribute_mismatch"]
+    required_race = consumer_selector.get("race")
+    if required_race:
+        provided_race = provider_selector.get("race")
+        if not provided_race:
+            return "unverified", ["provider_race_unknown"]
+        if provided_race.casefold() != required_race.casefold():
+            return "ineligible", ["race_mismatch"]
+    required_level = consumer_selector.get("level")
+    if isinstance(required_level, dict):
+        provided_level = provider_selector.get("level")
+        if provided_level is None:
+            return "unverified", ["provider_level_unknown"]
+        if (required_level.get("exact") is not None and provided_level != required_level["exact"]
+                or required_level.get("max") is not None and provided_level > required_level["max"]
+                or required_level.get("min") is not None and provided_level < required_level["min"]):
+            return "ineligible", ["level_mismatch"]
     if provider_selector.get("certainty") == "unknown" and (
-        required_archetype or required_category
+        required_archetype or required_category or required_attribute or required_race or required_level
     ):
         return "unverified", ["provider_resource_subject_unknown"]
     return "eligible", ["all_detected_selector_filters_match"]

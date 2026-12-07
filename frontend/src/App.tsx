@@ -317,7 +317,7 @@ type TacticalResearchResult = {
   status: string
   format: string
   deck: { id: number; name: string; version: number }
-  query_plan: { engines: string[]; focus_cards: string[]; queries: Array<{ source: string; query: string }>; limitations: string[] }
+  query_plan: { engines: string[]; focus_cards: string[]; strategic_routes?: string[]; queries: Array<{ source: string; query: string }>; limitations: string[] }
   providers: Record<string, { configured?: boolean; mode?: string; note?: string; supports?: string[] }>
   source_status: Record<string, string>
   results: Array<{ title: string; url: string; description: string; source: string; source_label: string; author: string; published_at: string | null; query: string; format: string; validation_status: string }>
@@ -1137,6 +1137,7 @@ function App() {
                       <section className="panel research-summary">
                         <div className="section-heading"><div><span className="eyebrow">PLAN DE INVESTIGACIÓN</span><h2>{researchResult.query_plan.engines.join(' + ') || 'Cartas reconocidas'}</h2></div><strong>{researchResult.result_count} resultados</strong></div>
                         <p className="research-focus">Cartas de enfoque: {researchResult.query_plan.focus_cards.join(' · ') || 'Sin cartas reconocidas'}</p>
+                        {researchResult.query_plan.strategic_routes?.length ? <p className="research-focus">Rutas estratégicas detectadas: {researchResult.query_plan.strategic_routes.join(' · ')}</p> : null}
                         <div className="research-provider-status">
                           {Object.entries(researchResult.source_status).map(([source, state]) => <span className={state === 'ok' ? 'provider-ready' : 'provider-pending'} key={source}>{source}: {state}</span>)}
                         </div>

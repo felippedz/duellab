@@ -426,6 +426,7 @@ class CardRelationshipTests(SimpleTestCase):
 
         starter = make_card(
             7051, "U.A. Self Summoner",
+            'You can add 1 "U.A." monster from your Deck to your hand. '
             'You can Special Summon this card from your hand by returning 1 "U.A." monster you control to the hand.',
             archetype="U.A.",
         )

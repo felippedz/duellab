@@ -70,20 +70,36 @@ class DeckEngineAnalysisTests(SimpleTestCase):
         self.assertEqual(result["architecture"], "single_engine")
         self.assertEqual([item["name"] for item in result["engines"]], ["Vanquish Soul"])
 
-    def test_cross_engine_combo_path_is_labeled_only_for_explicit_card_reference(self):
+    def test_cross_engine_combo_path_is_labeled_only_when_explicit_edges_form_a_path(self):
         source = self.make_card(
             30, "VS Searcher", "Vanquish Soul",
             "Add 1 U.A. Midfielder from your Deck to your hand.",
         )
-        target = self.make_card(
+        bridge = self.make_card(
             31, "U.A. Midfielder", "U.A.",
-            "Special Summon this card from your hand.",
+            "Add 1 Generic Support from your Deck to your hand.",
         )
-        lines = [self.line(source), self.line(target)]
+        target = self.make_card(32, "Generic Support", "", "A support card.")
+        lines = [self.line(source), self.line(bridge), self.line(target)]
 
         result = discover_combo_lines(lines)
 
-        # One explicit edge is not enough for a multi-step line; it must not be
-        # promoted to a combo merely because the two engines coexist.
-        self.assertEqual(result["candidate_line_count"], 0)
         self.assertEqual(result["engine_analysis"]["architecture"], "hybrid")
+        self.assertGreaterEqual(result["candidate_line_count"], 1)
+        cross_engine_line = next(
+            line for line in result["lines"]
+            if line["cards"][0]["ygopro_id"] == 30
+            and line["cards"][-1]["ygopro_id"] == 32
+        )
+        self.assertTrue(cross_engine_line["cross_engine"])
+        self.assertEqual(
+            cross_engine_line["engine_path"],
+            ["Vanquish Soul", "U.A.", "Soporte genérico"],
+        )
+
+    def test_coexisting_engines_without_a_link_do_not_create_a_combo(self):
+        source = self.make_card(40, "VS Searcher", "Vanquish Soul", "Add 1 card from your Deck to your hand.")
+        unrelated = self.make_card(41, "U.A. Midfielder", "U.A.", "Special Summon this card from your hand.")
+        result = discover_combo_lines([self.line(source), self.line(unrelated)])
+
+        self.assertEqual(result["candidate_line_count"], 0)

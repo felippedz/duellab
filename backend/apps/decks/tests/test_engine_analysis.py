@@ -709,7 +709,7 @@ class StrategicRouteAnalysisTests(SimpleTestCase):
             )
         )
         level4a = self.make_card(9002, "Ancient Gear Wyvern")
-        level4b = self.make_card(9003, "Super Express Bullet Train", level=4)
+        level4b = self.make_card(9003, "Additional Level 4 Body", race="Warrior", level=4)
         level10 = self.make_card(9004, "Super Express Big Train", level=10)
         number27 = self.make_card(
             9005, "Number 27: Dreadnought Dreadnoid", level=4,

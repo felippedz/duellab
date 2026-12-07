@@ -971,11 +971,25 @@ def _assess_resource_availability(lines, provider_signal, consumer_signal):
             "eligible_cards": candidates[:10], "detail": detail}
 
 
+def _selector_has_specific_subject(selector):
+    """Whether the effect identifies a resource beyond an unrestricted card in a zone."""
+    selector = selector or {}
+    return any((
+        selector.get("card_name"),
+        selector.get("archetype"),
+        selector.get("category"),
+        selector.get("attribute"),
+        selector.get("race"),
+        selector.get("level") is not None,
+    ))
+
+
 def analyze_functional_synergy(lines, engine_analysis, resource_analysis, structural_analysis=None):
     """Connect explicit resource providers and consumers across deck packages.
 
-    A match is a functional-support candidate, not a proven combo. We require
-    distinct cards, distinct package labels, and a compatible resource class.
+    Broad zone matches are retained as generic resource candidates. Only links
+    whose provider and consumer both identify a meaningful resource selector
+    are promoted to functional support.
     """
     package_map = engine_analysis.get("_card_engine_map", {})
     profiles = resource_analysis.get("profiles", [])
@@ -998,6 +1012,7 @@ def analyze_functional_synergy(lines, engine_analysis, resource_analysis, struct
 
     relations = []
     eligibility_reviews = []
+    generic_resource_matches = []
     seen = set()
     for consumer in consumers:
         expected = consumer["signal"]["resource"]
@@ -1026,6 +1041,27 @@ def analyze_functional_synergy(lines, engine_analysis, resource_analysis, struct
             }
             if eligibility != "eligible":
                 eligibility_reviews.append(review)
+                continue
+            if not (
+                _selector_has_specific_subject(provider["signal"].get("subject", {}))
+                and _selector_has_specific_subject(consumer["signal"].get("subject", {}))
+            ):
+                generic_resource_matches.append({
+                    **review,
+                    "classification": "generic_resource_match",
+                    "provider_operation": provider["signal"]["operation"],
+                    "consumer_operation": consumer["signal"]["operation"],
+                    "provider_evidence": provider["signal"]["evidence"],
+                    "consumer_evidence": consumer["signal"]["evidence"],
+                    "resource_availability": _assess_resource_availability(
+                        lines, provider["signal"], consumer["signal"]
+                    ),
+                    "assessment": (
+                        "Coincide la zona/recurso, pero al menos un efecto no identifica "
+                        "un selector suficientemente específico. Se conserva como pista, "
+                        "no como apoyo funcional."
+                    ),
+                })
                 continue
             key = (provider_id, consumer_id, expected, provider["package"], consumer["package"])
             if key in seen:
@@ -1085,16 +1121,29 @@ def analyze_functional_synergy(lines, engine_analysis, resource_analysis, struct
             ],
         })
 
-    # Reciprocal, independently evidenced support is a complementarity candidate.
-    directional = {
-        (item["source_package"], item["target_package"])
-        for item in relations
-        if item["classification"] == "support"
+    # Complementarity requires reciprocal, selector-specific support across
+    # at least two distinct resource classes. One generic resource loop is not enough.
+    reciprocal_resources = {}
+    for item in relations:
+        if item["classification"] != "support":
+            continue
+        pair = tuple(sorted((item["source_package"], item["target_package"])))
+        reciprocal_resources.setdefault(pair, set()).add(item["resource"])
+    reciprocal_pairs = {
+        pair for pair, resources in reciprocal_resources.items()
+        if len(resources) >= 2
+        and any(
+            item["source_package"] == pair[0] and item["target_package"] == pair[1]
+            for item in relations
+        )
+        and any(
+            item["source_package"] == pair[1] and item["target_package"] == pair[0]
+            for item in relations
+        )
     }
     for item in relations:
-        if item["classification"] == "support" and (
-            item["target_package"], item["source_package"]
-        ) in directional:
+        pair = tuple(sorted((item["source_package"], item["target_package"])))
+        if item["classification"] == "support" and pair in reciprocal_pairs:
             item["classification"] = "complementarity_candidate"
             item["relation_type"] = "reciprocal_functional_support_candidate"
 
@@ -1147,6 +1196,8 @@ def analyze_functional_synergy(lines, engine_analysis, resource_analysis, struct
         "interference_candidates": interference,
         "eligibility_reviews": eligibility_reviews[:200],
         "eligibility_review_count": len(eligibility_reviews),
+        "generic_resource_matches": generic_resource_matches[:200],
+        "generic_resource_match_count": len(generic_resource_matches),
         "ineligible_resource_match_count": sum(1 for item in eligibility_reviews if item["eligibility"] == "ineligible"),
         "unverified_resource_match_count": sum(1 for item in eligibility_reviews if item["eligibility"] == "unverified"),
         "relation_count": len(relations),
@@ -1156,11 +1207,12 @@ def analyze_functional_synergy(lines, engine_analysis, resource_analysis, struct
         "status": "functional_relations_found" if relations or interference else "no_supported_functional_matches",
         "method": "cross_package_resource_and_subject_eligibility_v2",
         "limitations": [
-            "Solo se clasifican como apoyo las coincidencias de recurso cuyos filtros de elegibilidad detectados también coinciden.",
+            "Solo se clasifican como apoyo las coincidencias elegibles cuyos dos extremos identifican un recurso mediante filtros concretos.",
+            "Las coincidencias de zona/recurso sin selector específico se conservan en generic_resource_matches y no cuentan como apoyo.",
             "Las coincidencias no elegibles o no verificables se registran en eligibility_reviews y no se presentan como apoyo funcional.",
             "Las relaciones son candidatos funcionales, no combos confirmados ni puntuaciones de sinergia.",
             "La dependencia se limita a requisitos de recursos reconocidos y filtros estructurales explícitos; no se infieren dependencias por compartir tipo, atributo, raza o arquetipo.",
-            "La complementariedad solo se etiqueta cuando existe apoyo funcional explícito en ambas direcciones. La interferencia solo se marca ante restricciones amplias de Invocación Especial sin excepción reconocida; sigue siendo candidata.",
+            "La complementariedad exige apoyo recíproco mediante al menos dos clases de recursos distintas. La interferencia solo se marca ante restricciones amplias de Invocación Especial sin excepción reconocida; sigue siendo candidata.",
             "Los pares sin relación detectada quedan sin evaluar, nunca se etiquetan como incompatibles.",
         ],
     }
@@ -1188,6 +1240,20 @@ def annotate_combo_functional_evidence(combo_analysis, functional_analysis):
                 "esto no demuestra que el recurso esté disponible al resolverla."
             )
 
+    combo_analysis["generic_resource_candidates"] = [
+        {
+            "provider_card": item["provider_card"],
+            "consumer_card": item["consumer_card"],
+            "provider_package": item["provider_package"],
+            "consumer_package": item["consumer_package"],
+            "resource": item["resource"],
+            "provider_evidence": item["provider_evidence"],
+            "consumer_evidence": item["consumer_evidence"],
+            "resource_availability": item.get("resource_availability"),
+            "assessment": item["assessment"],
+        }
+        for item in functional_analysis.get("generic_resource_matches", [])[:100]
+    ]
     combo_analysis["functional_link_candidates"] = [
         {
             "provider_card": relation["provider_card"],

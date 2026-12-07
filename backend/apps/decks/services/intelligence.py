@@ -701,7 +701,9 @@ def _resource_subject_is_eligible(provider_selector, consumer_selector):
             return "unverified", ["provider_category_unknown"]
         if provided_category.casefold() != required_category.casefold():
             return "ineligible", ["category_mismatch"]
-    if provider_selector.get("certainty") == "unknown":
+    if provider_selector.get("certainty") == "unknown" and (
+        required_archetype or required_category
+    ):
         return "unverified", ["provider_resource_subject_unknown"]
     return "eligible", ["all_detected_selector_filters_match"]
 

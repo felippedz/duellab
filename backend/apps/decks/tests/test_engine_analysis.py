@@ -181,6 +181,57 @@ class DeckEngineAnalysisTests(SimpleTestCase):
         self.assertEqual(result["match_count"], 0)
         self.assertEqual(result["status"], "no_supported_requirement_matches")
 
+
+    def test_archetype_relationship_rejects_target_that_fails_explicit_level_filter(self):
+        source = self.make_card(
+            101, "Angelechy Search", "Angelechy",
+            "Add 1 Level 4 or lower Angelechy monster from your Deck to your hand.",
+        )
+        valid = self.make_card(102, "Angelechy Level 4", "Angelechy")
+        valid.level = 4
+        invalid = self.make_card(103, "Angelechy Level 5", "Angelechy")
+        invalid.level = 5
+
+        result = analyze_card_relationships([
+            self.line(source), self.line(valid), self.line(invalid)
+        ])
+        targets = {
+            relation["target"]["ygopro_id"]
+            for relation in result["relationships"]
+            if relation["source"]["ygopro_id"] == 101
+            and relation["reference_kind"] == "archetype"
+        }
+
+        self.assertIn(102, targets)
+        self.assertNotIn(103, targets)
+
+    def test_archetype_relationship_validates_explicit_attribute_and_race_filters(self):
+        source = self.make_card(
+            104, "Angelechy Search", "Angelechy",
+            "Add 1 FIRE Warrior monster from your Deck to your hand.",
+        )
+        valid = self.make_card(105, "Angelechy Fire Warrior", "Angelechy")
+        valid.attribute = "FIRE"
+        valid.race = "Warrior"
+        wrong_attribute = self.make_card(106, "Angelechy Earth Warrior", "Angelechy")
+        wrong_attribute.attribute = "EARTH"
+        wrong_attribute.race = "Warrior"
+
+        result = analyze_card_relationships([
+            self.line(source), self.line(valid), self.line(wrong_attribute)
+        ])
+        targets = {
+            relation["target"]["ygopro_id"]: relation
+            for relation in result["relationships"]
+            if relation["source"]["ygopro_id"] == 104
+            and relation["reference_kind"] == "archetype"
+        }
+
+        self.assertIn(105, targets)
+        self.assertNotIn(106, targets)
+        self.assertIn("attribute", targets[105]["selector_validation"]["validated_filters"])
+        self.assertIn("race", targets[105]["selector_validation"]["validated_filters"])
+
     def test_package_relationships_are_reported_as_observations_not_synergy(self):
         from apps.decks.services.intelligence import analyze_package_relationships
         ua = self.make_card(70, "U.A. Midfielder", "U.A.")

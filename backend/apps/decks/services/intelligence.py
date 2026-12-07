@@ -293,17 +293,14 @@ def _archetype_reference_is_action_target(clause, reference_start, action_name, 
     action = action_name.casefold()
     prefix = clause[action_match.start():reference_start].rstrip(" \"'")
     modifiers = (
-        r"(?:(?:level\s+\d+(?:\s+or\s+(?:lower|higher))?)|"
+        r"(?:level\s+\d+(?:\s+or\s+(?:lower|higher))?|"
         r"DARK|DIVINE|EARTH|FIRE|LIGHT|WATER|WIND|"
         r"Aqua|Beast(?:-Warrior)?|Cyberse|Dinosaur|Dragon|Fairy|Fiend|"
         r"Fish|Insect|Machine|Plant|Psychic|Pyro|Reptile|Rock|"
-        r"Sea\s+Serpent|Spellcaster|Thunder|Warrior|Winged\s+Beast|Wyrm|Zombie)\s+"
+        r"Sea\s+Serpent|Spellcaster|Thunder|Warrior|Winged\s+Beast|Wyrm|Zombie)"
     )
     count = r"(?:(?:up to)\s+)?(?:(?:\d+|one|a|an)\s*)?"
-    # Archetype labels (e.g. "Angelechy" or "U.A.") sit between the
-    # printed filters and the card category in real card text.
-    archetype_label = r"(?:[A-Za-z][A-Za-z0-9'.-]*\s+)?"
-    suffix = rf"(?:{modifiers})*{archetype_label}"
+    suffix = rf"(?:\s+{modifiers})*"
     patterns = {
         "searches": rf"^add\s+{count}{suffix}$",
         "recovers": rf"^(?:add|return)\s+{count}{suffix}$",

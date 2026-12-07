@@ -74,6 +74,12 @@ type StrategyObservation = {
   detail: string
   evidence?: Card[]
   evidence_card_ids?: number[]
+  roles?: string[]
+  role_evidence?: { role: string; matches: string[] }[]
+  activation_profile?: string
+  conditions?: { kind: string; text: string }[]
+  possible_costs?: { kind: string; text: string }[]
+  dependencies?: { kind: string; text: string }[]
 }
 
 type StrategyRecommendation = {
@@ -1390,6 +1396,21 @@ function StrategyObservationSection({ title, items, empty }: { title: string; it
             ))}
           </div>
           <strong>{item.title}</strong><p>{item.detail}</p>
+          {item.activation_profile && (
+            <p className="strategy-point-list">
+              Perfil: {({
+                autonomous_candidate: 'candidato autónomo (sin condición/coste detectado)',
+                conditional: 'condicionado por requisito o coste',
+                state_dependent_candidate: 'dependiente del estado del juego',
+                context_dependent: 'dependiente del contexto',
+                not_detected: 'sin función detectada',
+              } as Record<string, string>)[item.activation_profile] || item.activation_profile}
+            </p>
+          )}
+          {item.conditions?.length ? <p><strong>Condiciones:</strong> {item.conditions.map((entry) => entry.text).join(' · ')}</p> : null}
+          {item.possible_costs?.length ? <p><strong>Costes posibles:</strong> {item.possible_costs.map((entry) => entry.text).join(' · ')}</p> : null}
+          {item.dependencies?.length ? <p><strong>Dependencias:</strong> {item.dependencies.map((entry) => entry.text).join(' · ')}</p> : null}
+          {item.role_evidence?.length ? <p><strong>Evidencia de rol:</strong> {item.role_evidence.flatMap((entry) => entry.matches).join(' · ')}</p> : null}
         </div>
       ))}</div> : <p className="strategy-empty">{empty}</p>}
     </section>

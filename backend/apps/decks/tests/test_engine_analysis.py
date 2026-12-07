@@ -644,6 +644,26 @@ class LocalStrategicDiagnosisTests(SimpleTestCase):
         self.assertTrue(any(item["title"] == "Descubrimiento de secuencias incompleto" for item in risks))
         self.assertTrue(any(item["title"] == "Requisitos y costes por revisar" for item in risks))
 
+    def test_structural_dependency_is_not_described_as_functional_support(self):
+        from apps.decks.services.strategic import _local_strategic_observations
+
+        provider = {"ygopro_id": 301, "name": "Reveal"}
+        consumer = {"ygopro_id": 302, "name": "Effect"}
+        role_analysis = {"role_counts": {}, "role_assessments": [], "activation_profile_counts": {}}
+        functional = {
+            "relations": [{"provider_card": provider, "consumer_card": consumer, "classification": "dependency"}],
+            "relation_count": 1,
+        }
+
+        strengths, _ = _local_strategic_observations(
+            [], role_analysis, functional, {"candidate_line_count": 0, "starter_count": 0}, "balanced", 0
+        )
+
+        titles = [item["title"] for item in strengths]
+        self.assertNotIn("Apoyo funcional entre cartas", titles)
+        dependency = next(item for item in strengths if item["title"] == "Requisitos estructurales aprovechables")
+        self.assertEqual([card["ygopro_id"] for card in dependency["evidence"]], [301, 302])
+
     def test_functional_support_is_reported_with_both_cards_as_evidence(self):
         from apps.decks.services.strategic import _local_strategic_observations
 
@@ -655,7 +675,7 @@ class LocalStrategicDiagnosisTests(SimpleTestCase):
             "activation_profile_counts": {},
         }
         functional = {
-            "relations": [{"provider_card": provider, "consumer_card": consumer}],
+            "relations": [{"provider_card": provider, "consumer_card": consumer, "classification": "support"}],
             "relation_count": 1,
         }
 
@@ -665,4 +685,4 @@ class LocalStrategicDiagnosisTests(SimpleTestCase):
 
         support = next(item for item in strengths if item["title"] == "Apoyo funcional entre cartas")
         self.assertEqual([card["ygopro_id"] for card in support["evidence"]], [201, 202])
-        self.assertIn("Se observó 1 relación con selectores funcionales concretos", support["detail"])
+        self.assertIn("1 relaciones de apoyo", support["detail"])

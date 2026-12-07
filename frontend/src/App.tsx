@@ -122,6 +122,10 @@ type ResourceProfileAnalysis = { profiles: Array<{ card: Card; section: string; 
 type FunctionalSynergyAnalysis = {
   relations: Array<{ relation_type: string; classification: string; source_package: string; target_package: string; provider_card: Card; consumer_card: Card; resource: string; provider_operation: string; consumer_operation: string; provider_evidence: string; consumer_evidence: string; provider_quantity: number; consumer_quantity: number; confidence: string; assessment: string; limitations: string[] }>
   relation_count: number
+  eligibility_reviews: Array<{ provider_card: Card; consumer_card: Card; provider_package: string; consumer_package: string; resource: string; eligibility: string; evidence: string[]; provider_subject: Record<string, unknown>; consumer_subject: Record<string, unknown> }>
+  eligibility_review_count: number
+  ineligible_resource_match_count: number
+  unverified_resource_match_count: number
   interference_candidates: Array<{ relation_type: string; classification: string; source_package: string; target_package: string; restricting_card: Card; potentially_affected_card: Card; restriction_evidence: string; affected_card_evidence: string; confidence: string; assessment: string }>
   interference_candidate_count: number
   package_assessments: Array<{ package_a: string; package_b: string; classification: string; observed_relation_types?: string[]; assessment: string }>
@@ -222,6 +226,10 @@ function normalizeStrategyReport(report: StrategyReport): StrategyReport {
       return {
         relations: Array.isArray(synergy?.relations) ? synergy.relations : [],
         relation_count: synergy?.relation_count ?? 0,
+        eligibility_reviews: Array.isArray(synergy?.eligibility_reviews) ? synergy.eligibility_reviews : [],
+        eligibility_review_count: synergy?.eligibility_review_count ?? 0,
+        ineligible_resource_match_count: synergy?.ineligible_resource_match_count ?? 0,
+        unverified_resource_match_count: synergy?.unverified_resource_match_count ?? 0,
         interference_candidates: Array.isArray(synergy?.interference_candidates) ? synergy.interference_candidates : [],
         interference_candidate_count: synergy?.interference_candidate_count ?? 0,
         package_assessments: Array.isArray(synergy?.package_assessments) ? synergy.package_assessments : [],
@@ -1377,6 +1385,21 @@ function StrategyReportView({ report, deck }: { report: StrategyReport; deck: De
               </article>
             ))
           ) : <p className="strategy-empty">No se encontró una coincidencia de recursos compatible entre paquetes. Los pares permanecen sin evaluar; no se consideran incompatibles.</p>}
+          {report.functional_synergy_analysis?.eligibility_reviews.length ? (
+            <div className="strategy-observations">
+              <h4>Coincidencias de recursos descartadas o no verificadas</h4>
+              <p className="strategy-muted">
+                {report.functional_synergy_analysis.ineligible_resource_match_count} no elegibles · {report.functional_synergy_analysis.unverified_resource_match_count} sin evidencia suficiente. No se cuentan como apoyo funcional.
+              </p>
+              {report.functional_synergy_analysis.eligibility_reviews.slice(0, 20).map((item, index) => (
+                <article className="strategy-observation" key={`eligibility-${item.provider_card.ygopro_id}-${item.consumer_card.ygopro_id}-${index}`}>
+                  <p><strong>{item.provider_card.name}</strong> → <strong>{item.consumer_card.name}</strong></p>
+                  <p className="strategy-muted">{item.provider_package} → {item.consumer_package} · {item.resource} · {item.eligibility === 'ineligible' ? 'No elegible' : 'No verificado'}</p>
+                  <p>{item.evidence.join(', ')}</p>
+                </article>
+              ))}
+            </div>
+          ) : null}
           {report.functional_synergy_analysis?.interference_candidates.length ? (
             <div className="strategy-observations">
               <h4>Posibles interferencias por restricciones de Invocación Especial</h4>

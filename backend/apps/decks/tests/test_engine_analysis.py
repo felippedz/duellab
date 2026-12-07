@@ -263,7 +263,18 @@ class DeckEngineAnalysisTests(SimpleTestCase):
         )
 
 
-class ResourceProfileTests(DeckEngineAnalysisTests):
+class ResourceProfileTests(SimpleTestCase):
+    def make_card(self, card_id, name, archetype="", description=""):
+        return SimpleNamespace(
+            ygopro_id=card_id, pk=card_id, name=name, description=description,
+            card_type="Effect Monster", category="monster", attribute="EARTH",
+            race="Machine", level=4, atk=1000, def_value=1000,
+            archetype=archetype, image_url="", image_small_url="", is_extra_deck=False,
+        )
+
+    def line(self, card, section="main", quantity=1):
+        return SimpleNamespace(card=card, section=section, quantity=quantity)
+
     def test_explicit_resource_providers_and_consumers_are_classified(self):
         miller = self.make_card(
             201, "Deck Miller", "Engine A",

@@ -112,8 +112,10 @@ type CardRelationship = {
   validation: string
 }
 
-type EngineGroup = { key: string; name: string; kind: string; copy_count: number; share_percent: number; position?: string; cards: Card[] }
-type EngineAnalysis = { architecture: string; engine_count: number; main_copy_count: number; engines: EngineGroup[]; generic_support: EngineGroup | null; synergy_index: number | null; synergy_status: string; method: string; limitations: string[] }
+type EngineGroup = { key: string; name: string; kind: string; copy_count: number; share_percent: number; distinct_card_count?: number; position?: string; classification?: string; cards: Card[] }
+type IsolatedArchetypeCard = { name: string; copy_count: number; share_percent: number; cards: Card[]; classification: string; reason: string }
+type EngineAnalysis = { architecture: string; engine_count: number; package_candidate_count?: number; main_copy_count: number; engines: EngineGroup[]; package_candidates?: EngineGroup[]; isolated_archetype_cards?: IsolatedArchetypeCard[]; generic_support: EngineGroup | null; synergy_index: number | null; synergy_status: string; method: string; limitations: string[] }
+type PackageRelationshipAnalysis = { observed_connections: Array<{ source_package: string; target_package: string; relationship_count: number; relation_types: string[]; reference_kinds: string[]; evidence: Array<{ source: string; target: string; text: string }>; assessment: string }>; connection_count: number; status: string; limitations: string[] }
 
 type StrategyReport = {
   mode: 'local' | 'ai'
@@ -139,6 +141,7 @@ type StrategyReport = {
   role_assessments: StrategyObservation[]
   card_relationships: { relationships: CardRelationship[]; relationship_count: number; method: string; limitations: string[] }
   engine_analysis: EngineAnalysis
+  package_relationship_analysis?: PackageRelationshipAnalysis
   combo_discovery: { lines: Array<{ start_card: Card; end_card: Card; cards: Card[]; engine_path?: string[]; cross_engine?: boolean; steps: Array<{ from: Card; to: Card; actions: string[]; zone_transfers: string[]; evidence: string; requirements: Array<{ kind: string; value: string; evidence: string }>; potential_interruption_windows: Array<{ kind: string; note: string }>; assessment: string }>; step_count: number; confidence: string; validation: string }>; candidate_line_count: number; starter_count: number; max_steps: number; method: string; limitations: string[] }
   recommendations: StrategyRecommendation[]
   candidate_pool_size: number
@@ -163,6 +166,9 @@ function normalizeStrategyReport(report: StrategyReport): StrategyReport {
       return {
         architecture: engine?.architecture ?? 'unclassified',
         engine_count: engine?.engine_count ?? 0,
+        package_candidate_count: engine?.package_candidate_count ?? engine?.engine_count ?? 0,
+        package_candidates: Array.isArray(engine?.package_candidates) ? engine.package_candidates : [],
+        isolated_archetype_cards: Array.isArray(engine?.isolated_archetype_cards) ? engine.isolated_archetype_cards : [],
         main_copy_count: engine?.main_copy_count ?? 0,
         engines: Array.isArray(engine?.engines) ? engine.engines : [],
         generic_support: engine?.generic_support ?? null,
@@ -1237,26 +1243,46 @@ function StrategyReportView({ report, deck }: { report: StrategyReport; deck: De
       <section className="panel strategy-section">
         <div className="strategy-section-heading">
           <span className="eyebrow">ARQUITECTURA DEL DECK</span>
-          <h2>Motores identificados</h2>
-          <p>{report.engine_analysis.architecture === 'hybrid' ? 'Construcción híbrida' : report.engine_analysis.architecture === 'single_engine' ? 'Motor único identificado' : 'Sin motor de arquetipo identificado'} · {report.engine_analysis.engine_count} motores · {report.engine_analysis.main_copy_count} copias reconocidas.</p>
+          <h2>Paquetes y motores candidatos</h2>
+          <p>{report.engine_analysis.architecture === 'hybrid' ? 'Construcción con varios paquetes candidatos' : report.engine_analysis.architecture === 'single_package_candidate' ? 'Un paquete candidato' : 'Sin paquetes de arquetipo suficientes'} · {report.engine_analysis.package_candidate_count ?? report.engine_analysis.engine_count} paquetes candidatos · {report.engine_analysis.main_copy_count} copias reconocidas.</p>
         </div>
-        {report.engine_analysis.engines.length ? (
+        {report.engine_analysis.engines.length || report.engine_analysis.isolated_archetype_cards?.length || report.engine_analysis.generic_support ? (
           <div className="strategy-observations">
             {report.engine_analysis.engines.map((engine) => (
               <article className="strategy-observation" key={engine.key}>
-                <div className="strategy-relation-pair"><strong>{engine.name}</strong><span>{engine.position === 'primary' ? 'Principal por cantidad' : engine.position === 'co_primary' ? 'Co-principal por cantidad' : 'Secundario por cantidad'}</span></div>
-                <p>{engine.copy_count} copias · {engine.share_percent}% del Main Deck · {engine.cards.length} cartas distintas</p>
+                <div className="strategy-relation-pair"><strong>{engine.name}</strong><span>{engine.position === 'primary' ? 'Mayor cantidad' : engine.position === 'co_primary' ? 'Empate en cantidad' : 'Menor cantidad'}</span></div>
+                <p>{engine.copy_count} copias · {engine.share_percent}% del Main Deck · {engine.distinct_card_count ?? engine.cards.length} cartas distintas</p>
+                <p className="strategy-muted">Paquete candidato por metadatos; su función como motor aún no está validada.</p>
+              </article>
+            ))}
+            {report.engine_analysis.isolated_archetype_cards?.map((item) => (
+              <article className="strategy-observation" key={item.name}>
+                <div className="strategy-relation-pair"><strong>{item.name}</strong><span>Carta aislada</span></div>
+                <p>{item.copy_count} copias · {item.share_percent}% del Main Deck · no cuenta como motor independiente.</p>
               </article>
             ))}
             {report.engine_analysis.generic_support && (
               <article className="strategy-observation">
-                <strong>Soporte genérico</strong>
-                <p>{report.engine_analysis.generic_support.copy_count} copias · {report.engine_analysis.generic_support.share_percent}% del Main Deck. No se clasifica como motor independiente.</p>
+                <strong>Cartas sin arquetipo asignado</strong>
+                <p>{report.engine_analysis.generic_support.copy_count} copias · {report.engine_analysis.generic_support.share_percent}% del Main Deck. Su función debe evaluarse por efectos y relaciones, no asumirse neutral.</p>
               </article>
             )}
           </div>
-        ) : <p className="strategy-empty">No hay metadatos de arquetipo suficientes para identificar motores. Las cartas siguen participando en el resto del análisis.</p>}
-        <p className="strategy-muted">La sinergia porcentual aún no se calcula: primero se deben validar conexiones, dependencias e interferencias. No se penaliza la construcción híbrida ni se recomienda jugar puro por defecto.</p>
+        ) : <p className="strategy-empty">No hay paquetes candidatos identificados. Las cartas siguen participando en el resto del análisis.</p>}
+        {report.package_relationship_analysis?.observed_connections.length ? (
+          <div className="strategy-observations">
+            <h3>Conexiones observadas entre paquetes</h3>
+            {report.package_relationship_analysis.observed_connections.map((connection, index) => (
+              <article className="strategy-observation" key={index}>
+                <div className="strategy-relation-pair"><strong>{connection.source_package}</strong><span>→ {connection.target_package}</span></div>
+                <p>{connection.relationship_count} referencias · {connection.relation_types.join(', ') || 'referencia sin acción clasificada'}</p>
+                {connection.evidence.slice(0, 2).map((evidence, evidenceIndex) => <p key={evidenceIndex}>{evidence.source} → {evidence.target}: {evidence.text}</p>)}
+                <p className="strategy-muted">Conexión textual observada; no equivale a sinergia validada.</p>
+              </article>
+            ))}
+          </div>
+        ) : <p className="strategy-empty">No se detectaron conexiones textuales entre paquetes. Esto no demuestra que no exista sinergia.</p>}
+        <p className="strategy-muted">No se calcula una puntuación de sinergia. Los paquetes se proponen por metadatos y diversidad de cartas; las conexiones son observaciones textuales, no pruebas de compatibilidad ni recomendaciones de pureza.</p>
       </section>
 
       <section className="panel strategy-section">

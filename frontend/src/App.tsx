@@ -244,6 +244,7 @@ function normalizeStrategyReport(report: StrategyReport): StrategyReport {
     combo_discovery: (() => {
       const combo = (report as StrategyReport & { combo_discovery?: Partial<StrategyReport['combo_discovery']> }).combo_discovery
       return {
+        functional_link_candidates: Array.isArray(combo?.functional_link_candidates) ? combo.functional_link_candidates : [],
         lines: Array.isArray(combo?.lines) ? combo.lines : [],
         candidate_line_count: combo?.candidate_line_count ?? 0,
         starter_count: combo?.starter_count ?? 0,

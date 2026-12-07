@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 from django.test import SimpleTestCase
 
-from apps.decks.services.intelligence import analyze_card_relationships, analyze_deck_engines, analyze_functional_synergy, analyze_resource_profiles, analyze_structural_compatibility, discover_combo_lines
+from apps.decks.services.intelligence import analyze_card_relationships, analyze_deck_engines, analyze_functional_synergy, analyze_resource_profiles, analyze_structural_compatibility, annotate_combo_functional_evidence, discover_combo_lines
 
 
 class DeckEngineAnalysisTests(SimpleTestCase):
@@ -360,3 +360,43 @@ class ResourceProfileTests(SimpleTestCase):
         result = analyze_functional_synergy(lines, engines, analyze_resource_profiles(lines))
 
         self.assertEqual(result["interference_candidate_count"], 0)
+
+
+    def test_structural_requirement_is_reported_as_dependency_not_generic_support(self):
+        provider = self.make_card(223, "Different Attribute Body", "Engine B", "This card gains 100 ATK.")
+        consumer = self.make_card(224, "Reveal Requirement", "Engine A", "Reveal 1 other monster in your hand with a different Attribute as this card.")
+        filler_a = self.make_card(225, "Engine A Body", "Engine A", "This card gains 100 ATK.")
+        filler_b = self.make_card(226, "Engine B Body", "Engine B", "This card gains 100 ATK.")
+        lines = [self.line(card) for card in (provider, consumer, filler_a, filler_b)]
+        engines = analyze_deck_engines(lines)
+        structural = {
+            "matches": [{
+                "source_package": "Engine A",
+                "supporting_package": "Engine B",
+                "source_card": {"ygopro_id": 224, "name": "Reveal Requirement"},
+                "supporting_card": {"ygopro_id": 223, "name": "Different Attribute Body"},
+                "requirement": "reveal_different_attribute",
+                "matching_attribute": "LIGHT",
+                "evidence": "reveal a monster with a different Attribute",
+                "confidence": "textual_structural_match",
+                "copy_count": 1,
+            }]
+        }
+
+        result = analyze_functional_synergy(lines, engines, analyze_resource_profiles(lines), structural)
+        dependency = next(item for item in result["relations"] if item["classification"] == "dependency")
+        self.assertEqual(dependency["resource"], "hand_monster_attribute")
+        self.assertEqual(dependency["provider_card"]["ygopro_id"], 223)
+
+    def test_combo_report_keeps_resource_links_separate_from_executable_paths(self):
+        provider = self.make_card(227, "GY Setup", "Engine A", "Send 1 card from your Deck to the GY.")
+        consumer = self.make_card(228, "GY Cost", "Engine B", "Banish 1 card from your GY.")
+        lines = [self.line(provider), self.line(consumer)]
+        engines = analyze_deck_engines(lines)
+        functional = analyze_functional_synergy(lines, engines, analyze_resource_profiles(lines))
+        combo = {"lines": [], "limitations": []}
+
+        result = annotate_combo_functional_evidence(combo, functional)
+        self.assertEqual(len(result["functional_link_candidates"]), 1)
+        self.assertEqual(result["lines"], [])
+        self.assertIn("no son combos ejecutables confirmados", result["limitations"][-1])

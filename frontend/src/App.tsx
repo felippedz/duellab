@@ -1244,6 +1244,149 @@ function StrategyReportView({ report, deck }: { report: StrategyReport; deck: De
       </section>
 
       <section className="panel strategy-section">
+        <div className="strategy-section-heading">
+          <span className="eyebrow">LÍNEAS CANDIDATAS · {report.combo_discovery.candidate_line_count}</span>
+          <h2>Descubrimiento de combos</h2>
+          <p>Inicios detectados: {report.combo_discovery.starter_count}. Se muestran secuencias de dos o más acciones enlazadas.</p>
+        </div>
+        {report.combo_discovery.lines.length ? (
+          <div className="strategy-observations">
+            {report.combo_discovery.lines.map((line, index) => (
+              <article className="strategy-observation" key={line.cards.map(card => card.ygopro_id).join('-') + '-' + index}>
+                <div className="combo-visual-line" aria-label={line.cards.map(card => card.name).join(' seguido de ')}>
+                  {line.cards.map((card, cardIndex) => (
+                    <Fragment key={card.ygopro_id}>
+                      <div className="combo-visual-item">
+                        <CardThumbnail card={card} size="medium" />
+                        <span>{card.name}</span>
+                      </div>
+                      {cardIndex < line.cards.length - 1 && <span className="combo-visual-arrow" aria-hidden="true">→</span>}
+                    </Fragment>
+                  ))}
+                </div>
+                <p>{line.step_count} pasos · Candidato textual (no confirmado)</p>
+                {line.steps.map((step, stepIndex) => (
+                  <details className="strategy-evidence-details" key={stepIndex}>
+                    <summary>
+                      <span className="combo-step-heading">
+                        <CardThumbnail card={step.from} size="small" />
+                        <span>{step.from.name} → {step.to.name}: {step.actions.join(' · ')}</span>
+                        <CardThumbnail card={step.to} size="small" />
+                      </span>
+                    </summary>
+                    <p>{step.evidence}</p>
+                    {step.requirements.length > 0 && (
+                      <p><strong>Pistas de requisitos:</strong> {step.requirements.map(item => item.value).join(' · ')}</p>
+                    )}
+                    {step.potential_interruption_windows.length > 0 && (
+                      <div>
+                        <strong>Posibles ventanas de interacción</strong>
+                        <ul>{step.potential_interruption_windows.map((window, windowIndex) => <li key={windowIndex}>{window.note}</li>)}</ul>
+                      </div>
+                    )}
+                    <small>Evaluación: indicios textuales; no es una validación de reglas.</small>
+                  </details>
+                ))}
+                <small>{line.validation}</small>
+              </article>
+            ))}
+          </div>
+        ) : <p className="strategy-empty">Todavía no se detectan secuencias de dos o más acciones enlazadas. Esto no significa que el deck no tenga combos; el motor aún requiere referencias literales entre cartas.</p>}
+        {report.combo_discovery.lines.length > 0 && (
+          <div className="strategy-observation">
+            <strong>Simulador inicial de mano y secuencia</strong>
+            <p>Selecciona una línea, construye una mano inicial con cartas del Main Deck y, opcionalmente, simula una interrupción exitosa antes de un paso.</p>
+            <label>
+              Línea candidata
+              <select value={simulationLineIndex} onChange={(event) => { setSimulationLineIndex(event.target.value); setSimulationResult(null) }}>
+                {report.combo_discovery.lines.map((line, index) => (
+                  <option key={index} value={index}>{index + 1}. {line.cards.map((card) => card.name).join(' → ')}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Carta para agregar a la mano
+              <select value={selectedHandCardId} onChange={(event) => setSelectedHandCardId(event.target.value)}>
+                <option value="">Selecciona una carta del Main Deck</option>
+                {mainDeckCards.filter((entry) => entry.card).map((entry) => (
+                  <option key={entry.card!.ygopro_id} value={entry.card!.ygopro_id}>
+                    {entry.card!.name} · {simulationHandIds.filter((id) => id === entry.card!.ygopro_id).length}/{entry.quantity}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button className="button button-secondary" type="button" onClick={addSimulationHandCard} disabled={!selectedHandCardId}>Agregar a la mano</button>
+            <div className="strategy-evidence">
+              <strong>Mano inicial ({simulationHandIds.length})</strong>
+              {simulationHandIds.length ? (
+                <div className="combo-card-strip">{simulationHandIds.map((id, index) => {
+                  const card = mainDeckCards.find((entry) => entry.card?.ygopro_id === id)?.card
+                  return card ? (
+                    <div className="combo-hand-card" key={`${id}-${index}`}>
+                      <CardThumbnail card={card} size="small" />
+                      <span>{card.name}</span>
+                      <button type="button" className="button button-ghost" onClick={() => { setSimulationHandIds((current) => current.filter((_, itemIndex) => itemIndex !== index)); setSimulationResult(null) }}>Quitar</button>
+                    </div>
+                  ) : null
+                })}</div>
+              ) : <p>Aún no has agregado cartas.</p>}
+            </div>
+            <label>
+              Interrupción hipotética
+              <select value={interruptAtStep} onChange={(event) => { setInterruptAtStep(event.target.value); setSimulationResult(null) }}>
+                <option value="none">Sin interrupción</option>
+                {selectedComboLine?.steps.map((step, index) => (
+                  <option key={index} value={index + 1}>Interrumpir antes del paso {index + 1}: {step.from.name} → {step.to.name}</option>
+                ))}
+              </select>
+            </label>
+            <button className="button button-primary" type="button" onClick={() => void runComboSimulation()} disabled={simulationLoading || !simulationHandIds.length}>
+              {simulationLoading ? 'Simulando…' : 'Simular secuencia'}
+            </button>
+            {simulationResult && (
+              <div className="strategy-evidence">
+                <strong>Resultado: {({ completed: 'Secuencia recorrida', interrupted: 'Interrumpida', blocked: 'Bloqueada', incomplete: 'Incompleta', invalid_hand: 'Mano inválida', invalid_line: 'Línea inválida', error: 'Error' } as Record<string, string>)[simulationResult.status] || simulationResult.status}</strong>
+                <p>{simulationResult.detail}</p>
+                {simulationResult.steps.map((step) => (
+                  <div key={step.step}>
+                    <p>Paso {step.step}: {step.from.name} → {step.to.name} · {step.status}{step.zone_transfer ? ` · ${step.zone_transfer}` : ''}{step.reason ? ` · ${step.reason}` : ''}</p>
+                    {step.unresolved_requirements?.length ? <small>Requisitos sin validar: {step.unresolved_requirements.map((item) => item.value).join(' · ')}</small> : null}
+                    {step.source_assumption ? <small>{step.source_assumption}</small> : null}
+                  </div>
+                ))}
+                {simulationResult.final_state && (
+                  <div>
+                    <p><strong>Estado final estimado</strong></p>
+                    {(['hand', 'field', 'gy', 'deck_remaining', 'extra_deck_remaining'] as const).map((zone) => (
+                      <div className="combo-zone" key={zone}>
+                        <strong>{({ hand: 'Mano', field: 'Campo', gy: 'Cementerio', deck_remaining: 'Deck restante', extra_deck_remaining: 'Extra Deck restante' })[zone]}</strong>
+                        {simulationResult.final_state?.[zone]?.length ? (
+                          <div className="combo-card-strip">{simulationResult.final_state[zone].map((entry) => (
+                            <div className="combo-zone-card" key={entry.card.ygopro_id}>
+                              <CardThumbnail card={entry.card} size="small" />
+                              <span>{entry.quantity}× {entry.card.name}</span>
+                            </div>
+                          ))}</div>
+                        ) : <small>—</small>}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {simulationResult.limitations?.map((limitation) => <small key={limitation}>{limitation}<br /></small>)}
+              </div>
+            )}
+          </div>
+        )}
+        <ul className="strategy-limitations">
+          {report.combo_discovery.limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}
+        </ul>
+      </section>
+
+      {report.mode === 'ai' && (
+        <>
+          <StrategyObservationSection title="Fortalezas observadas" items={report.strengths} empty="La IA no identificó fortalezas con evidencia suficiente." />
+          <StrategyObservationSection title="Riesgos observados" items={report.risks} empty="La IA no identificó riesgos con evidencia suficiente." />
+          <section className="panel strategy-section">
             <div className="strategy-section-heading"><span className="eyebrow">CANDIDATAS LOCALES: {report.candidate_pool_size}</span><h2>Recomendaciones hipotéticas</h2></div>
             {report.recommendations.length ? <div className="strategy-recommendations">{report.recommendations.map((recommendation, index) => (
               <article className="strategy-recommendation" key={`${recommendation.card.ygopro_id}-${index}`}>

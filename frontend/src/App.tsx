@@ -122,6 +122,8 @@ type ResourceProfileAnalysis = { profiles: Array<{ card: Card; section: string; 
 type FunctionalSynergyAnalysis = {
   relations: Array<{ relation_type: string; classification: string; source_package: string; target_package: string; provider_card: Card; consumer_card: Card; resource: string; provider_operation: string; consumer_operation: string; provider_evidence: string; consumer_evidence: string; provider_quantity: number; consumer_quantity: number; confidence: string; assessment: string; limitations: string[] }>
   relation_count: number
+  interference_candidates: Array<{ relation_type: string; classification: string; source_package: string; target_package: string; restricting_card: Card; potentially_affected_card: Card; restriction_evidence: string; affected_card_evidence: string; confidence: string; assessment: string }>
+  interference_candidate_count: number
   package_assessments: Array<{ package_a: string; package_b: string; classification: string; assessment: string }>
   status: string
   method: string
@@ -219,6 +221,8 @@ function normalizeStrategyReport(report: StrategyReport): StrategyReport {
       return {
         relations: Array.isArray(synergy?.relations) ? synergy.relations : [],
         relation_count: synergy?.relation_count ?? 0,
+        interference_candidates: Array.isArray(synergy?.interference_candidates) ? synergy.interference_candidates : [],
+        interference_candidate_count: synergy?.interference_candidate_count ?? 0,
         package_assessments: Array.isArray(synergy?.package_assessments) ? synergy.package_assessments : [],
         status: synergy?.status ?? 'legacy_report',
         method: synergy?.method ?? 'legacy_report',
@@ -1367,6 +1371,19 @@ function StrategyReportView({ report, deck }: { report: StrategyReport; deck: De
               </article>
             ))
           ) : <p className="strategy-empty">No se encontró una coincidencia de recursos compatible entre paquetes. Los pares permanecen sin evaluar; no se consideran incompatibles.</p>}
+          {report.functional_synergy_analysis?.interference_candidates.length ? (
+            <div className="strategy-observations">
+              <h4>Posibles interferencias por restricciones de Invocación Especial</h4>
+              {report.functional_synergy_analysis.interference_candidates.slice(0, 20).map((item, index) => (
+                <article className="strategy-observation" key={`${item.restricting_card.ygopro_id}-${item.potentially_affected_card.ygopro_id}-${index}`}>
+                  <div className="strategy-relation-pair"><strong>{item.source_package}</strong><span>posible restricción →</span><strong>{item.target_package}</strong></div>
+                  <p><strong>{item.restricting_card.name}</strong> contiene una restricción que podría afectar a <strong>{item.potentially_affected_card.name}</strong>.</p>
+                  <details className="strategy-evidence-details"><summary>Ver texto de respaldo</summary><p>{item.restriction_evidence}</p><p>{item.affected_card_evidence}</p></details>
+                  <p className="strategy-muted">Riesgo candidato: requiere validar cuándo se aplica la restricción y si la otra carta necesita Invocación Especial en ese momento.</p>
+                </article>
+              ))}
+            </div>
+          ) : null}
           {report.functional_synergy_analysis?.package_assessments.map((pair) => (
             <p className="strategy-muted" key={`${pair.package_a}-${pair.package_b}`}>{pair.package_a} + {pair.package_b}: {pair.assessment}</p>
           ))}

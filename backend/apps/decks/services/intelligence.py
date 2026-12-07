@@ -300,7 +300,10 @@ def _archetype_reference_is_action_target(clause, reference_start, action_name, 
         r"Sea\s+Serpent|Spellcaster|Thunder|Warrior|Winged\s+Beast|Wyrm|Zombie)\s+"
     )
     count = r"(?:(?:up to)\s+)?(?:(?:\d+|one|a|an)\s*)?"
-    suffix = rf"(?:{modifiers})*"
+    # Archetype labels (e.g. "Angelechy" or "U.A.") sit between the
+    # printed filters and the card category in real card text.
+    archetype_label = r"(?:[A-Za-z][A-Za-z0-9'.-]*\s+)?"
+    suffix = rf"(?:{modifiers})*{archetype_label}"
     patterns = {
         "searches": rf"^add\s+{count}{suffix}$",
         "recovers": rf"^(?:add|return)\s+{count}{suffix}$",
@@ -468,11 +471,9 @@ def analyze_card_relationships(lines):
                 relation_types = list(dict.fromkeys(name for name, _ in action_matches))
                 zone_transfers = _relationship_zone_transfers(clause, reference_start)
                 action_text = action_matches[0][1].group(0)
-                selector_offset = reference_start - action_matches[0][1].start()
-                selector_text = action_text[max(0, selector_offset):]
                 required_category = next(
                     (category for category in ("monster", "spell", "trap")
-                     if re.search(r"\b" + category + r"\b", selector_text, re.I)),
+                     if re.search(r"\b" + category + r"\b", action_text, re.I)),
                     None,
                 )
                 # Without an explicit card category, archetype metadata alone is
@@ -500,10 +501,7 @@ def analyze_card_relationships(lines):
                         "zone_transfers": zone_transfers,
                         "evidence": clause[:900],
                         "reference_kind": "archetype",
-                        "confidence": (
-                            "archetype_action_reference_with_validated_filters"
-                            if validated_filters else "archetype_action_reference"
-                        ),
+                        "confidence": "archetype_action_reference",
                         "selector_validation": {
                             "validated_filters": validated_filters,
                             "unresolved_filters": unresolved_filters,

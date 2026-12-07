@@ -1031,6 +1031,15 @@ function App() {
   )
 }
 
+function CardThumbnail({ card, size = 'medium' }: { card: Card; size?: 'small' | 'medium' | 'large' }) {
+  const image = card.image_small_url || card.image_url
+  return (
+    <span className={`combo-card-thumb ${size}`} title={card.name}>
+      {image ? <img src={image} alt={card.name} loading="lazy" /> : <span className="combo-card-placeholder" aria-label={card.name}>✦</span>}
+    </span>
+  )
+}
+
 type ComboSimulationResult = {
   status: string
   detail: string
@@ -1186,7 +1195,14 @@ function StrategyReportView({ report, deck }: { report: StrategyReport; deck: De
           <div className="strategy-observations">
             {report.combo_discovery.lines.map((line, index) => (
               <article className="strategy-observation" key={line.cards.map(card => card.ygopro_id).join('-') + '-' + index}>
-                <strong>{line.cards.map(card => card.name).join(' → ')}</strong>
+                <div className="combo-visual-line" aria-label={line.cards.map(card => card.name).join(' seguido de ')}>
+                  {line.cards.map((card, cardIndex) => (
+                    <div className="combo-visual-item" key={card.ygopro_id}>
+                      <CardThumbnail card={card} size="medium" />
+                      <span>{card.name}</span>
+                    </div>
+                  ))}
+                </div>
                 <p>{line.step_count} pasos · Candidato textual (no confirmado)</p>
                 {line.steps.map((step, stepIndex) => (
                   <details className="strategy-evidence-details" key={stepIndex}>
@@ -1236,10 +1252,16 @@ function StrategyReportView({ report, deck }: { report: StrategyReport; deck: De
             <div className="strategy-evidence">
               <strong>Mano inicial ({simulationHandIds.length})</strong>
               {simulationHandIds.length ? (
-                <ul>{simulationHandIds.map((id, index) => {
+                <div className="combo-card-strip">{simulationHandIds.map((id, index) => {
                   const card = mainDeckCards.find((entry) => entry.card?.ygopro_id === id)?.card
-                  return <li key={`${id}-${index}`}>{card?.name} <button type="button" className="button button-ghost" onClick={() => { setSimulationHandIds((current) => current.filter((_, itemIndex) => itemIndex !== index)); setSimulationResult(null) }}>Quitar</button></li>
-                })}</ul>
+                  return card ? (
+                    <div className="combo-hand-card" key={`${id}-${index}`}>
+                      <CardThumbnail card={card} size="small" />
+                      <span>{card.name}</span>
+                      <button type="button" className="button button-ghost" onClick={() => { setSimulationHandIds((current) => current.filter((_, itemIndex) => itemIndex !== index)); setSimulationResult(null) }}>Quitar</button>
+                    </div>
+                  ) : null
+                })}</div>
               ) : <p>Aún no has agregado cartas.</p>}
             </div>
             <label>
@@ -1269,7 +1291,17 @@ function StrategyReportView({ report, deck }: { report: StrategyReport; deck: De
                   <div>
                     <p><strong>Estado final estimado</strong></p>
                     {(['hand', 'field', 'gy', 'deck_remaining', 'extra_deck_remaining'] as const).map((zone) => (
-                      <p key={zone}>{({ hand: 'Mano', field: 'Campo', gy: 'Cementerio', deck_remaining: 'Deck restante', extra_deck_remaining: 'Extra Deck restante' })[zone]}: {simulationResult.final_state?.[zone]?.map((entry) => `${entry.quantity}× ${entry.card.name}`).join(', ') || '—'}</p>
+                      <div className="combo-zone" key={zone}>
+                        <strong>{({ hand: 'Mano', field: 'Campo', gy: 'Cementerio', deck_remaining: 'Deck restante', extra_deck_remaining: 'Extra Deck restante' })[zone]}</strong>
+                        {simulationResult.final_state?.[zone]?.length ? (
+                          <div className="combo-card-strip">{simulationResult.final_state[zone].map((entry) => (
+                            <div className="combo-zone-card" key={entry.card.ygopro_id}>
+                              <CardThumbnail card={entry.card} size="small" />
+                              <span>{entry.quantity}× {entry.card.name}</span>
+                            </div>
+                          ))}</div>
+                        ) : <small>—</small>}
+                      </div>
                     ))}
                   </div>
                 )}

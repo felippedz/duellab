@@ -118,6 +118,7 @@ type IsolatedArchetypeCard = { name: string; copy_count: number; share_percent: 
 type EngineAnalysis = { architecture: string; engine_count: number; package_candidate_count?: number; main_copy_count: number; engines: EngineGroup[]; package_candidates?: EngineGroup[]; isolated_archetype_cards?: IsolatedArchetypeCard[]; generic_support: EngineGroup | null; synergy_index: number | null; synergy_status: string; method: string; limitations: string[] }
 type PackageRelationshipAnalysis = { observed_connections: Array<{ source_package: string; target_package: string; relationship_count: number; relation_types: string[]; reference_kinds: string[]; evidence: Array<{ source: string; target: string; text: string }>; assessment: string }>; connection_count: number; status: string; limitations: string[] }
 type StructuralCompatibilityAnalysis = { matches: Array<{ source_package: string; supporting_package: string; source_card: Card; supporting_card: Card; requirement: string; matching_attribute: string; source_attribute: string; evidence: string; assessment: string; confidence: string; copy_count: number }>; match_count: number; status: string; method: string; limitations: string[] }
+type ResourceProfileAnalysis = { profiles: Array<{ card: Card; section: string; quantity: number; signals: Array<{ kind: string; resource: string; operation: string; evidence: string }>; assessment: string }>; profile_count: number; classified_cards: number; resource_counts: Record<string, number>; method: string; status: string; limitations: string[] }
 
 type StrategyReport = {
   mode: 'local' | 'ai'
@@ -145,6 +146,7 @@ type StrategyReport = {
   engine_analysis: EngineAnalysis
   package_relationship_analysis?: PackageRelationshipAnalysis
   structural_compatibility_analysis?: StructuralCompatibilityAnalysis
+  resource_profile_analysis?: ResourceProfileAnalysis
   combo_discovery: { lines: Array<{ start_card: Card; end_card: Card; cards: Card[]; engine_path?: string[]; cross_engine?: boolean; steps: Array<{ from: Card; to: Card; actions: string[]; zone_transfers: string[]; evidence: string; requirements: Array<{ kind: string; value: string; evidence: string }>; potential_interruption_windows: Array<{ kind: string; note: string }>; assessment: string }>; step_count: number; confidence: string; validation: string }>; candidate_line_count: number; starter_count: number; max_steps: number; method: string; limitations: string[] }
   recommendations: StrategyRecommendation[]
   candidate_pool_size: number
@@ -189,6 +191,18 @@ function normalizeStrategyReport(report: StrategyReport): StrategyReport {
         status: compatibility?.status ?? 'legacy_report',
         method: compatibility?.method ?? 'legacy_report',
         limitations: Array.isArray(compatibility?.limitations) ? compatibility.limitations : ['Este informe anterior no contiene compatibilidad estructural. Genera un nuevo análisis.'],
+      }
+    })(),
+    resource_profile_analysis: (() => {
+      const resource = (report as StrategyReport & { resource_profile_analysis?: Partial<ResourceProfileAnalysis> }).resource_profile_analysis
+      return {
+        profiles: Array.isArray(resource?.profiles) ? resource.profiles : [],
+        profile_count: resource?.profile_count ?? 0,
+        classified_cards: resource?.classified_cards ?? 0,
+        resource_counts: resource?.resource_counts ?? {},
+        method: resource?.method ?? 'legacy_report',
+        status: resource?.status ?? 'legacy_report',
+        limitations: Array.isArray(resource?.limitations) ? resource.limitations : ['Este informe anterior no contiene perfiles de recursos. Genera un nuevo análisis.'],
       }
     })(),
     card_relationships: {
@@ -1297,6 +1311,26 @@ function StrategyReportView({ report, deck }: { report: StrategyReport; deck: De
           ) : <p className="strategy-empty">No se detectaron requisitos explícitos de este tipo que otro paquete pueda satisfacer. No se concluye incompatibilidad.</p>}
           <ul className="strategy-limitations">
             {(report.structural_compatibility_analysis?.limitations || []).map((limitation) => <li key={limitation}>{limitation}</li>)}
+          </ul>
+        </div>
+        <div className="strategy-observations">
+          <h3>Recursos que los efectos producen o consumen</h3>
+          <p className="strategy-muted">Inventario textual inicial para detectar si un motor puede habilitar recursos que otro necesita. Todavía no afirma que exista una combinación ejecutable.</p>
+          {report.resource_profile_analysis?.profiles.length ? (
+            report.resource_profile_analysis.profiles.map((profile) => (
+              <article className="strategy-observation" key={profile.card.ygopro_id}>
+                <div className="strategy-relation-pair"><strong>{profile.card.name}</strong><span>{profile.section === 'main' ? 'Main Deck' : 'Extra Deck'} · {profile.quantity} copia(s)</span></div>
+                {profile.signals.map((signal, index) => (
+                  <div key={index}>
+                    <p><strong>{({ provides_gy_card: 'Produce recurso en Cementerio', provides_hand_card: 'Recupera recurso a la mano', provides_field_body: 'Invoca desde otra zona', consumes_hand_card: 'Consume carta de la mano', consumes_hand_monster: 'Requiere revelar monstruo de la mano', consumes_gy_card: 'Consume o selecciona recurso del Cementerio' } as Record<string, string>)[signal.kind] || signal.kind}</strong> · {signal.operation}</p>
+                    <p>{signal.evidence}</p>
+                  </div>
+                ))}
+              </article>
+            ))
+          ) : <p className="strategy-empty">No se detectaron movimientos de recursos cubiertos por los patrones actuales.</p>}
+          <ul className="strategy-limitations">
+            {(report.resource_profile_analysis?.limitations || []).map((limitation) => <li key={limitation}>{limitation}</li>)}
           </ul>
         </div>
         {report.package_relationship_analysis?.observed_connections.length ? (
